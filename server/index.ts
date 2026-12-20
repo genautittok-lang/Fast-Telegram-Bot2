@@ -1,3 +1,4 @@
+import { PRO_FUNNEL_TABLE_SQL } from "./proFunnel";
 import dns from "dns";
 // CRITICAL: Force IPv4-first DNS resolution. Railway internal DNS returns both
 // IPv4 and IPv6 records for the Postgres host, but the IPv6 path is broken
@@ -292,6 +293,10 @@ async function ensureTablesExist() {
         created_at TIMESTAMP DEFAULT NOW()
       )
     `);
+
+    await pool.query(PRO_FUNNEL_TABLE_SQL).catch((err) => {
+      console.warn("PRO funnel table unavailable:", err?.message || err);
+    });
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS sessions (

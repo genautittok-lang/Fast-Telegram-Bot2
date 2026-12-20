@@ -1,3 +1,4 @@
+import { countProStep, readProFunnel } from "./proFunnel";
 import { ANONYMOUS_DAILY_CHECKS, CRYPTO_PLAN_PRICES_USD, PLAN_DAILY_CHECKS, SINGLE_AUDIT_CHECKS as SINGLE_AUDIT_CREDITS, SINGLE_AUDIT_USD, discountedUsd } from "../shared/planCatalog";
 import express from "express";
 import type { Express, Request, Response, NextFunction } from "express";
@@ -1519,6 +1520,7 @@ ${urlEntries}
         status: s.status,
       }));
 
+      countProStep("web_free_result");
       res.json({
         type: result.type,
         target: result.target,
@@ -2274,6 +2276,7 @@ ${urlEntries}
         );
       }
 
+      if (normalizedTier === "PRO") countProStep("web_pro_invoice");
       res.json({
         payUrl: invoice.bot_invoice_url || invoice.mini_app_invoice_url || invoice.web_app_invoice_url,
         invoiceId: invoice.invoice_id,
@@ -3262,7 +3265,24 @@ ${urlEntries}
     }
   });
 
+  // The endpoint records an authenticated checkout view, not an invoice.
+  app.post("/api/metrics/pro-checkout", loadUser, requireAuth, (req, res) => {
+    const { user } = req as AuthenticatedRequest;
+    if (!user || rateLimit(`metrics:pro-checkout:${user.id}`, 10, 60000)) return res.sendStatus(204);
+    countProStep("web_pro_checkout");
+    return res.sendStatus(204);
+  });
+
   // ============ Admin Analytics ============
+
+  app.get("/api/admin/pro-funnel", requireAdmin, async (_req, res) => {
+    try {
+      res.setHeader("Cache-Control", "no-store");
+      return res.json(await readProFunnel());
+    } catch {
+      return res.status(503).json({ error: "Funnel metrics unavailable" });
+    }
+  });
 
   app.get("/api/admin/revenue", requireAdmin, async (req, res) => {
     try {

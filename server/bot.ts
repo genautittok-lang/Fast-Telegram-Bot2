@@ -1,3 +1,4 @@
+import { countProStep } from "./proFunnel";
 import { PRO_REPORT_DEMO_PATH, proReportPreview } from "../shared/proReportPreview";
 import { checkToCheckoutCopy, shouldOfferPro } from "../shared/checkToCheckout";
 import { BOT_CHECKOUT_COPY, BOT_PAID_PLANS, botCheckoutPlan } from "./botCheckoutView";
@@ -589,6 +590,7 @@ export async function setupBot(storage: IStorage) {
             currency: "XTR",
             prices: [{ label: `${starsTier} Plan (${period})`, amount: validAmount }],
           });
+          if (starsTier === "PRO") countProStep("bot_pro_invoice");
           return;
         } catch (err) {
           console.error("Stars deep link payment error:", err);
@@ -2382,6 +2384,7 @@ ${pe("link")} ${escHtml(checkResult.sources.slice(0, 3).join(" · "))}`;
         ]
       ])
     });
+    if (offerPro) countProStep("bot_free_result");
   });
 
   bot.action(/^buy_single_/, async (ctx) => {
@@ -2746,6 +2749,7 @@ ${faqText}`;
     ]);
     try { await ctx.editMessageText(text, { parse_mode: "HTML", ...keyboard }); }
     catch { await ctx.reply(text, { parse_mode: "HTML", ...keyboard }); }
+    if (tier === "PRO") countProStep("bot_pro_checkout");
   }
 
   bot.action(/^bot_pay_tier_(PRO|ENTERPRISE|GROUPS)$/, (ctx) =>
@@ -2796,6 +2800,7 @@ ${faqText}`;
         currency: "XTR",
         prices: [{ label: `${tier} Plan`, amount: stars }],
       });
+      if (tier === "PRO") countProStep("bot_pro_invoice");
     } catch (err) {
       console.error("Bot Stars payment error:", err);
       const errText = lang === "uk" ? "❌ Помилка створення платежу зірками." : lang === "ru" ? "❌ Ошибка создания платежа звёздами." : "❌ Failed to create Stars payment.";
@@ -2923,6 +2928,7 @@ ${faqText}`;
         currency: "XTR",
         prices: [{ label: `${tier} Plan (-${discount}%)`, amount: discountedStars }],
       });
+      if (tier === "PRO") countProStep("bot_pro_invoice");
     } catch (err) {
       console.error("Bot Stars promo payment error:", err);
       const errText = lang === "uk" ? "❌ Помилка створення платежу зірками." : lang === "ru" ? "❌ Ошибка создания платежа звёздами." : "❌ Failed to create Stars payment.";
@@ -3018,6 +3024,7 @@ ${faqText}`;
       } catch {
         await ctx.reply(cryptoText, { parse_mode: "HTML", ...keyboard });
       }
+      if (tier === "PRO") countProStep("bot_pro_invoice");
     } catch (err) {
       console.error("Bot Crypto Pay error:", err);
       await ctx.reply("❌ Error creating payment");
@@ -6471,6 +6478,8 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Поділись посиланням �
         ])
       });
       
+      if (offerPro) countProStep("bot_free_result");
+
       await storage.createReport({
         userId: user.id,
         objectType: checkType,

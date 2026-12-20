@@ -2,7 +2,7 @@ import { PRO_REPORT_DEMO_PATH, proReportPreview } from "@shared/proReportPreview
 import { rememberCheckout } from "@/lib/checkoutIntent";
 import { planMarketing } from "@shared/planMarketing";
 import { CRYPTO_PLAN_PRICES_USD, PLAN_DAILY_CHECKS, TELEGRAM_PLAN_PRICES_STARS, monthlyPlanUsd, discountedUsd } from "@shared/planCatalog";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link, useLocation } from "wouter";
 import { Seo } from "@/components/Seo";
@@ -57,6 +57,17 @@ function PricingContent() {
   const [timerExpired, setTimerExpired] = useState(false);
   const [paymentStep, setPaymentStep] = useState<"method" | "details">("method");
   const [selectedMethod, setSelectedMethod] = useState<"crypto" | "stars" | null>(null);
+  const checkoutViewReported = useRef(false);
+  useEffect(() => {
+    if (showPaymentModal !== "PRO" || !isAuthenticated) {
+      checkoutViewReported.current = false;
+      return;
+    }
+    if (checkoutViewReported.current) return;
+    checkoutViewReported.current = true;
+    void fetch("/api/metrics/pro-checkout", { method: "POST", credentials: "same-origin", keepalive: true }).catch(() => {});
+  }, [showPaymentModal, isAuthenticated]);
+
   const [auditOpen, setAuditOpen] = useState(false);
   const [auditLoading, setAuditLoading] = useState<"crypto" | null>(null);
 
