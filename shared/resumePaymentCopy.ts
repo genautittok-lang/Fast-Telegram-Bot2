@@ -1,0 +1,42 @@
+export const resumePaymentCopy = {
+  uk: {
+    resume: "Продовжити оплату",
+    active: "У вас уже є чинний рахунок Crypto Pay.",
+    expired: "Цей рахунок більше не доступний. Перевірте статус підписки перед новою оплатою.",
+    processing: "Crypto Pay підтвердив оплату. Зачекайте на активацію підписки й не сплачуйте повторно.",
+    retry: "Не вдалося перевірити рахунок. Спробуйте ще раз за мить.",
+    pay: "Відкрити рахунок",
+  },
+  ru: {
+    resume: "Продолжить оплату",
+    active: "У вас уже есть действующий счёт Crypto Pay.",
+    expired: "Этот счёт больше недоступен. Проверьте статус подписки перед новой оплатой.",
+    processing: "Crypto Pay подтвердил оплату. Дождитесь активации подписки и не платите повторно.",
+    retry: "Не удалось проверить счёт. Попробуйте ещё раз через мгновение.",
+    pay: "Открыть счёт",
+  },
+  en: {
+    resume: "Resume payment",
+    active: "You already have an active Crypto Pay invoice.",
+    expired: "This invoice is no longer available. Check your subscription before paying again.",
+    processing: "Crypto Pay confirmed payment. Wait for activation and do not pay again.",
+    retry: "Could not check the invoice. Please try again in a moment.",
+    pay: "Open invoice",
+  },
+  es: {
+    resume: "Reanudar el pago",
+    active: "Ya tienes una factura activa de Crypto Pay.",
+    expired: "Esta factura ya no está disponible. Comprueba tu suscripción antes de volver a pagar.",
+    processing: "Crypto Pay confirmó el pago. Espera la activación y no vuelvas a pagar.",
+    retry: "No se pudo comprobar la factura. Inténtalo de nuevo en un momento.",
+    pay: "Abrir factura",
+  },
+  de: {
+    resume: "Zahlung fortsetzen",
+    active: "Du hast bereits eine offene Crypto-Pay-Rechnung.",
+    expired: "Diese Rechnung ist nicht mehr verfügbar. Prüfe dein Abo, bevor du erneut bezahlst.",
+    processing: "Crypto Pay hat die Zahlung bestätigt. Warte auf die Aktivierung und zahle nicht erneut.",
+    retry: "Die Rechnung konnte nicht geprüft werden. Versuche es gleich noch einmal.",
+    pay: "Rechnung öffnen",
+  },
+};

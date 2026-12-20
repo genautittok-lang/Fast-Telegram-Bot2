@@ -1,3 +1,4 @@
+import { resumePaymentCopy } from "@shared/resumePaymentCopy";
 import { PRO_REPORT_DEMO_PATH, proReportPreview } from "@shared/proReportPreview";
 import { rememberCheckout } from "@/lib/checkoutIntent";
 import { planMarketing } from "@shared/planMarketing";
@@ -57,6 +58,28 @@ function PricingContent() {
   const [timerExpired, setTimerExpired] = useState(false);
   const [paymentStep, setPaymentStep] = useState<"method" | "details">("method");
   const [selectedMethod, setSelectedMethod] = useState<"crypto" | "stars" | null>(null);
+  const cryptoCopy = resumePaymentCopy[lang];
+  const cryptoPeriod = isYearly ? "yearly" : "monthly";
+  const cryptoScope = `${user?.id}:${showPaymentModal}:${cryptoPeriod}`;
+  const [cryptoState, setCryptoState] = useState<{ scope: string; status: "active" | "processing" } | null>(null);
+  const cryptoStatus = !promoApplied && cryptoState?.scope === cryptoScope ? cryptoState.status : undefined;
+  useEffect(() => {
+    setCryptoState(null);
+    if (!isAuthenticated || !showPaymentModal || promoApplied || selectedMethod !== "crypto" || paymentStep !== "details") return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({ tier: showPaymentModal, period: cryptoPeriod });
+    void fetch(`/api/payments/cryptopay/resume?${params}`, {
+      credentials: "same-origin", signal: controller.signal, cache: "no-store",
+    }).then(async response => {
+      if (!response.ok) return;
+      const { status } = await response.json();
+      if (!controller.signal.aborted && (status === "active" || status === "processing")) {
+        setCryptoState({ scope: cryptoScope, status });
+      }
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [isAuthenticated, showPaymentModal, promoApplied, selectedMethod, paymentStep, cryptoPeriod, cryptoScope]);
+
   const checkoutViewReported = useRef(false);
   useEffect(() => {
     if (showPaymentModal !== "PRO" || !isAuthenticated) {
@@ -230,6 +253,7 @@ function PricingContent() {
   };
 
   const handleCryptoPay = async (tier: "PRO" | "ENTERPRISE" | "GROUPS") => {
+    const resumeOnly = cryptoStatus === "active";
     setCryptoPayLoading(true);
     try {
       const response = await fetch("/api/payments/cryptopay/create", {
@@ -238,18 +262,22 @@ function PricingContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tier,
-          period: isYearly ? "yearly" : "monthly",
+          period: cryptoPeriod,
+          resumeOnly,
           promoCode: promoApplied ? promoCode.trim() : undefined,
         }),
       });
-      const data = await response.json();
-      if (response.ok && data.payUrl && /^https?:\/\//i.test(data.payUrl)) {
-        window.open(data.payUrl, "_blank");
-        toast({
-          title: t('pricing.cryptoPayOpened') || "Crypto Pay opened",
-          description: t('pricing.cryptoPayDesc') || "Complete the payment in CryptoBot. Your plan will be activated automatically.",
-        });
-        closePaymentModal();
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && typeof data.payUrl === "string" && /^https:\/\//i.test(data.payUrl)) {
+        // Same-tab navigation works when mobile browsers block async popups.
+        window.location.assign(data.payUrl);
+      } else if (data.status === "processing") {
+        setCryptoState({ scope: cryptoScope, status: "processing" });
+      } else if (data.status === "unavailable" && resumeOnly) {
+        setCryptoState(null);
+        toast({ title: cryptoCopy.expired });
+      } else if (data.status === "busy" || response.status === 429) {
+        toast({ title: cryptoCopy.retry, variant: "destructive" });
       } else {
         toast({
           title: t('common.error'),
@@ -1153,6 +1181,7 @@ function PricingContent() {
 
                 {paymentStep === "details" && showPaymentModal && (
                   <div className="space-y-4" data-testid="payment-step-details">
+                    {selectedMethod === "stars" && (
                     <div className={`flex items-center justify-center gap-2.5 py-3 px-4 rounded-2xl border ${
                       timerExpired 
                         ? "bg-red-500/[0.08] border-red-500/25" 
@@ -1165,6 +1194,7 @@ function PricingContent() {
                         {timerExpired ? (t('pricing.expired')) : formatTimer(timeLeft)}
                       </span>
                     </div>
+                    )}
 
                     {selectedMethod === "crypto" && (
                       <div className="space-y-4">
@@ -1192,10 +1222,15 @@ function PricingContent() {
                           </div>
                         </div>
 
+                        {cryptoStatus && (
+                          <p role="status" className="rounded-xl border border-cyan-500/25 bg-cyan-500/10 p-3 text-center text-sm text-cyan-100">
+                            {cryptoStatus === "processing" ? cryptoCopy.processing : cryptoCopy.active}
+                          </p>
+                        )}
                         <Button
                           className="w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-semibold py-5 rounded-2xl shadow-lg shadow-blue-500/20 transition-all duration-200"
                           onClick={() => handleCryptoPay(showPaymentModal)}
-                          disabled={timerExpired || cryptoPayLoading}
+                          disabled={cryptoStatus === "processing" || cryptoPayLoading}
                           data-testid="button-cryptopay-checkout"
                         >
                           {cryptoPayLoading ? (
@@ -1208,7 +1243,7 @@ function PricingContent() {
                           )}
                           {cryptoPayLoading 
                             ? (t('pricing.creating') || "Creating invoice...")
-                            : t('pricing.payWithCryptoPay')
+                            : cryptoStatus === "active" ? cryptoCopy.resume : t('pricing.payWithCryptoPay')
                           }
                         </Button>
 

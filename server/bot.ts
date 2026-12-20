@@ -1,3 +1,6 @@
+import { findCryptoCheckout, openCryptoCheckout } from "./cryptoCheckout";
+import { resumePaymentCopy } from "../shared/resumePaymentCopy";
+import { pool } from "./db";
 import { countProStep } from "./proFunnel";
 import { PRO_REPORT_DEMO_PATH, proReportPreview } from "../shared/proReportPreview";
 import { checkToCheckoutCopy, shouldOfferPro } from "../shared/checkToCheckout";
@@ -2737,13 +2740,23 @@ ${faqText}`;
     userStates.delete(tgId); // Back from the promo input must cancel that input.
     const copy = BOT_CHECKOUT_COPY[lang];
     const plan = botCheckoutPlan(tier, lang, Boolean(process.env.CRYPTO_PAY_API_TOKEN));
-    const text = [
+    let text = [
       `${pe("card")} <b>${plan.plan} · ${escHtml(copy.month)}</b>\n${escHtml(plan.benefit)}`,
       `<b>${escHtml(copy.choose)}</b>\n${escHtml(copy.hint)}`,
     ].join("\n\n");
+    const token = process.env.CRYPTO_PAY_API_TOKEN;
+    const account = pool && token ? await storage.getUserByTgId(tgId).catch(() => undefined) : undefined;
+    const existing = pool && token && account
+      ? await findCryptoCheckout(pool, token, { userId: account.id, tier, period: "monthly" }).catch(() => null)
+      : null;
+    const resumeCopy = resumePaymentCopy[lang];
+    if (existing?.status === "processing") text = [text, escHtml(resumeCopy.processing)].join("\n\n");
     const keyboard = Markup.inlineKeyboard([
-      [cb(plan.starsLabel, plan.starsAction, "primary", E.star)],
-      ...(plan.crypto ? [[cb(plan.crypto.label, plan.crypto.action, "success", E.money)]] : []),
+      ...(existing?.status === "processing" ? [] : [[cb(plan.starsLabel, plan.starsAction, "primary", E.star)]]),
+      ...(plan.crypto && existing?.status !== "processing"
+        ? [[cb(existing?.status === "active" ? resumeCopy.resume : plan.crypto.label,
+            existing?.status === "active" ? `bot_resume_crypto_${tier}` : plan.crypto.action, "success", E.money)]]
+        : []),
       [cb(copy.promo, `bot_pay_promo_${tier}`, "primary", E.gift), cb(copy.support, "open_support", "primary", E.msg)],
       [cb(t(lang, "buttons.back"), "bot_payment", "danger", E.back)],
     ]);
@@ -2938,96 +2951,47 @@ ${faqText}`;
 
   // MonoPay payment handlers removed — MonoPay is no longer supported
 
-  bot.action(/^bot_pay_method_(PRO|ENTERPRISE|GROUPS)_crypto$/, async (ctx) => {
+  bot.action(/^(?:bot_pay_method_(PRO|ENTERPRISE|GROUPS)_crypto|bot_resume_crypto_(PRO|ENTERPRISE|GROUPS))$/, async (ctx) => {
+    const resumeOnly = Boolean(ctx.match[2]);
+    const tier = (ctx.match[1] || ctx.match[2]) as PaidPlan;
     if (ctx.chat?.type !== "private") return;
-    const tier = ctx.match[1];
     const tgId = ctx.from!.id.toString();
     const lang = await getLang(tgId);
-
-    const usdPrices: Record<string, number> = { PRO: CRYPTO_PLAN_PRICES_USD.PRO.monthly, ENTERPRISE: CRYPTO_PLAN_PRICES_USD.ENTERPRISE.monthly, GROUPS: CRYPTO_PLAN_PRICES_USD.GROUPS.monthly };
-    const amount = usdPrices[tier];
-    const CRYPTO_PAY_TOKEN = process.env.CRYPTO_PAY_API_TOKEN || "";
-
-    if (!CRYPTO_PAY_TOKEN) {
-      await ctx.answerCbQuery(lang === "uk" ? "Crypto Pay недоступний" : "Crypto Pay unavailable", { show_alert: true });
+    const copy = resumePaymentCopy[lang];
+    const token = process.env.CRYPTO_PAY_API_TOKEN;
+    if (!token || !pool) {
+      await ctx.answerCbQuery(copy.retry, { show_alert: true });
       return;
     }
 
     try {
       await ctx.answerCbQuery();
-
       const user = await storage.getUserByTgId(tgId);
       if (!user) return;
-
-      const payment = await storage.createPayment({
-        userId: user.id,
-        tier,
-        amountUsdt: String(amount),
-        txHash: null,
-        status: "pending",
-      });
-
-      const invoiceRes = await fetch("https://pay.crypt.bot/api/createInvoice", {
-        method: "POST",
-        headers: {
-          "Crypto-Pay-API-Token": CRYPTO_PAY_TOKEN,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          currency_type: "fiat",
-          fiat: "USD",
-          amount: String(amount),
-          description: `DARKSHARE ${tier} (monthly) - Payment #${payment.id}`,
-          payload: JSON.stringify({
-            paymentId: payment.id,
-            userId: user.id,
-            tier,
-            period: "monthly",
-            requests: tier === "ENTERPRISE" || tier === "GROUPS" ? 500 : 50,
-            periodDays: 30,
-          }),
-          expires_in: 600,
-        }),
-      });
-
-      const invoiceData = await invoiceRes.json();
-
-      if (!invoiceData.ok || !invoiceData.result) {
-        const errText = lang === "uk" ? "❌ Помилка створення інвойсу" : lang === "ru" ? "❌ Ошибка создания инвойса" : "❌ Failed to create invoice";
-        await ctx.reply(errText);
+      const result = await openCryptoCheckout(pool, token, { userId: user.id, tier, period: "monthly" }, resumeOnly);
+      if (result.status !== "active") {
+        const message = result.status === "processing" ? copy.processing : result.status === "busy" ? copy.retry : copy.expired;
+        await ctx.reply(message, Markup.inlineKeyboard([[cb(t(lang, "buttons.back"), `bot_pay_tier_${tier}`, "primary", E.back)]]));
         return;
       }
-
-      const invoice = invoiceData.result;
-      const payUrl = invoice.bot_invoice_url || invoice.mini_app_invoice_url || invoice.web_app_invoice_url;
-
-      const amountLabel = lang === "uk" ? "Сума" : lang === "ru" ? "Сумма" : lang === "es" ? "Monto" : lang === "de" ? "Betrag" : "Amount";
-      const timeLabel = lang === "uk" ? "Час на оплату" : lang === "ru" ? "Время на оплату" : lang === "es" ? "Tiempo" : lang === "de" ? "Zahlungsfrist" : "Time to pay";
-      const minStr = lang === "uk" ? "хв" : lang === "ru" ? "мин" : lang === "de" ? "Min" : "min";
-      const autoActivateText = lang === "uk" ? "Після оплати тариф активується автоматично!" : lang === "ru" ? "После оплаты тариф активируется автоматически!" : lang === "es" ? "¡Tu plan se activará automáticamente después del pago!" : lang === "de" ? "Dein Tarif wird nach der Zahlung automatisch aktiviert!" : "Your plan will be activated automatically after payment!";
-      const clickPayText = lang === "uk" ? "Натисніть кнопку нижче для оплати:" : lang === "ru" ? "Нажмите кнопку ниже для оплаты:" : lang === "es" ? "Haz clic en el botón de abajo para pagar:" : lang === "de" ? "Klicken Sie auf den Button unten:" : "Click the button below to pay:";
-
-      const cryptoText =
-        `${pe("diamond")} <b>Crypto Pay — ${escHtml(tier)}</b>\n\n` +
-        `${pe("money")} ${escHtml(amountLabel)}: <b>$${amount} USD</b>\n` +
-        `${pe("zap")} ${escHtml(timeLabel)}: 10 ${escHtml(minStr)}\n\n` +
-        `${pe("check")} ${escHtml(autoActivateText)}\n\n` +
-        `${pe("rocket")} ${escHtml(clickPayText)}`;
-
+      if (tier === "PRO" && !result.reused) countProStep("bot_pro_invoice");
+      const amount = CRYPTO_PLAN_PRICES_USD[tier].monthly;
+      const expires = new Intl.DateTimeFormat(lang === "uk" ? "uk-UA" : lang, {
+        hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "UTC", timeZoneName: "short",
+      }).format(result.expiresAt);
+      const cryptoText = [
+        `${pe("diamond")} <b>Crypto Pay · ${tier} · $${amount} USD</b>`,
+        result.reused ? escHtml(copy.active) : "",
+        `⏱ ${escHtml(expires)}`,
+      ].filter(Boolean).join("\n\n");
       const keyboard = Markup.inlineKeyboard([
-        [Markup.button.url(`💎 ${lang === "uk" ? "Оплатити" : lang === "ru" ? "Оплатить" : "Pay"} $${amount}`, payUrl)],
+        [Markup.button.url(`💎 ${result.reused ? copy.resume : copy.pay}`, result.payUrl)],
         [cb(t(lang, "buttons.back"), `bot_pay_tier_${tier}`, "danger", E.back)]
       ]);
-
-      try {
-        await ctx.editMessageText(cryptoText, { parse_mode: "HTML", ...keyboard });
-      } catch {
-        await ctx.reply(cryptoText, { parse_mode: "HTML", ...keyboard });
-      }
-      if (tier === "PRO") countProStep("bot_pro_invoice");
-    } catch (err) {
-      console.error("Bot Crypto Pay error:", err);
-      await ctx.reply("❌ Error creating payment");
+      try { await ctx.editMessageText(cryptoText, { parse_mode: "HTML", ...keyboard }); }
+      catch { await ctx.reply(cryptoText, { parse_mode: "HTML", ...keyboard }); }
+    } catch {
+      await ctx.reply(copy.retry);
     }
   });
 
