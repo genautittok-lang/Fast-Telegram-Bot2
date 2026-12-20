@@ -1,3 +1,4 @@
+import { checkToCheckoutCopy, shouldOfferPro } from "../shared/checkToCheckout";
 import { BOT_CHECKOUT_COPY, BOT_PAID_PLANS, botCheckoutPlan } from "./botCheckoutView";
 import type { PaidPlan } from "../shared/planCatalog";
 import { CRYPTO_PLAN_PRICES_USD, PLAN_DAILY_CHECKS, SIGNUP_BONUS_CHECKS, TELEGRAM_PLAN_PRICES_STARS, monthlyPlanUsd } from "../shared/planCatalog";
@@ -677,7 +678,7 @@ ${t(lang, "startWelcome.selectLanguage")}`;
 
     await ctx.answerCbQuery(t(langCode, "settings.languageChanged"));
     
-    await showDashboard(ctx, tgId, true);
+    await showCheckMenu(ctx);
   });
 
   function generateProgressBar(current: number, max: number, length: number = 10): string {
@@ -796,7 +797,7 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Натисни «Перевірка» �
       : "🛡️ DARKSHARE VPN  ·  20+ countries  ·  ⚡";
 
     const keyboardRows: any[][] = [
-      [cb(t(lang, "buttons.check"), "check_all", "primary", E.search)],
+      [cb(shouldOfferPro(user?.tier) ? checkToCheckoutCopy(lang).free : t(lang, "buttons.check"), "check_all", "primary", E.search)],
       [cb(BOT_CHECKOUT_COPY[lang].plans, "bot_payment", "success", E.star)],
       [cb(vpnLabel, "vpn_menu", "danger", E.shield)],
       [
@@ -842,7 +843,7 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Натисни «Перевірка» �
     }
   }
 
-  bot.action("check_all", async (ctx) => {
+  async function showCheckMenu(ctx: any) {
     const tgId = ctx.from!.id.toString();
     const lang = await getLang(tgId);
 
@@ -884,7 +885,9 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Натисни «Перевірка» �
     } catch {
       await ctx.reply(text, { parse_mode: "HTML", ...keyboard });
     }
-  });
+  }
+
+  bot.action("check_all", (ctx) => showCheckMenu(ctx));
 
   bot.action("cat_network", async (ctx) => {
     const tgId = ctx.from!.id.toString();
@@ -2354,52 +2357,11 @@ ${pe("link")} ${escHtml(checkResult.sources.slice(0, 3).join(" · "))}`;
 
     userStates.delete(tgId);
 
-    // ─────────── Conversion hooks ───────────
-    const hookTier = (user?.tier || "FREE").toUpperCase();
-    const isFree = hookTier === "FREE";
-    const left = Math.max(0, (user?.requestsLeft ?? 5) - 1);
-    const isHighRisk = checkResult.riskScore >= 50;
-
-    let hookLine = "";
-    if (isFree) {
-      if (left === 0) {
-        hookLine = lang === "uk"
-          ? `\n\n${pe("warning")} <b>Безкоштовні перевірки закінчилися.</b> ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/міс, ${PLAN_DAILY_CHECKS.PRO} перевірок/день + моніторинг 24/7.`
-          : lang === "ru"
-          ? `\n\n${pe("warning")} <b>Бесплатные проверки закончились.</b> ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/мес, ${PLAN_DAILY_CHECKS.PRO} проверок/день + мониторинг 24/7.`
-          : lang === "es"
-          ? `\n\n${pe("warning")} <b>Comprobaciones gratuitas agotadas.</b> ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/mes, ${PLAN_DAILY_CHECKS.PRO} verificaciones/día + monitoreo 24/7.`
-          : lang === "de"
-          ? `\n\n${pe("warning")} <b>Kostenlose Prüfungen aufgebraucht.</b> ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/Monat, ${PLAN_DAILY_CHECKS.PRO} Prüfungen/Tag + 24/7-Überwachung.`
-          : `\n\n${pe("warning")} <b>Free checks used up.</b> ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/mo, ${PLAN_DAILY_CHECKS.PRO} checks/day + 24/7 monitoring.`;
-      } else if (left <= 2) {
-        hookLine = lang === "uk"
-          ? `\n\n${pe("soon")} Залишилось <b>${left}</b> безкоштовних перевірок. ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/міс, ${PLAN_DAILY_CHECKS.PRO} перевірок/день.`
-          : lang === "ru"
-          ? `\n\n${pe("soon")} Осталось <b>${left}</b> бесплатных проверок. ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/мес, ${PLAN_DAILY_CHECKS.PRO} проверок/день.`
-          : lang === "es"
-          ? `\n\n${pe("soon")} Quedan <b>${left}</b> comprobaciones gratis. ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/mes, ${PLAN_DAILY_CHECKS.PRO} verificaciones/día.`
-          : lang === "de"
-          ? `\n\n${pe("soon")} Noch <b>${left}</b> kostenlose Prüfungen. ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/Monat, ${PLAN_DAILY_CHECKS.PRO} Prüfungen/Tag.`
-          : `\n\n${pe("soon")} <b>${left}</b> free checks left. ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/mo, ${PLAN_DAILY_CHECKS.PRO} checks/day.`;
-      } else if (isHighRisk) {
-        hookLine = lang === "uk"
-          ? `\n\n${pe("key")} Хочеш бачити <b>усі</b> знахідки та джерела? Розблокуй повний звіт — $3.`
-          : lang === "ru"
-          ? `\n\n${pe("key")} Хочешь видеть <b>все</b> находки и источники? Разблокируй полный отчёт — $3.`
-          : lang === "es"
-          ? `\n\n${pe("key")} ¿Quieres ver <b>todos</b> los hallazgos y fuentes? Desbloquea el informe completo — $3.`
-          : lang === "de"
-          ? `\n\n${pe("key")} Willst du <b>alle</b> Funde und Quellen sehen? Vollständiger Bericht — $3.`
-          : `\n\n${pe("key")} Want to see <b>all</b> findings and sources? Unlock the full report — $3.`;
-      }
-    }
-
-    const proRowLabel = lang === "uk" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/міс` : lang === "ru" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/мес` : lang === "es" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/mes` : lang === "de" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/Mon.` : `💎 PRO — ${monthlyPlanUsd("PRO")}/mo`;
-    const singleRowLabel = lang === "uk" ? "🔓 Повний звіт — $3" : lang === "ru" ? "🔓 Полный отчёт — $3" : lang === "es" ? "🔓 Informe — $3" : lang === "de" ? "🔓 Vollbericht — $3" : "🔓 Full report — $3";
-
-    const upgradeRow = isFree
-      ? [[cb(singleRowLabel, `buy_single_${state.module}_${inputValue}`, "primary"), cb(proRowLabel, "show_plans_pro", "success")]]
+    const flow = checkToCheckoutCopy(lang);
+    const offerPro = shouldOfferPro(user?.tier);
+    const hookLine = offerPro ? `\n\n${escHtml(flow.pro)}` : "";
+    const upgradeRow = offerPro
+      ? [[cb(flow.buy, "bot_pay_tier_PRO", "success", E.star)]]
       : [];
 
     await ctx.reply(result + hookLine, {
@@ -2449,30 +2411,8 @@ ${pe("link")} ${escHtml(checkResult.sources.slice(0, 3).join(" · "))}`;
     });
   });
 
-  bot.action("show_plans_pro", async (ctx) => {
-    const tgId = ctx.from!.id.toString();
-    const user = await storage.getUserByTgId(tgId);
-    const lang = getUserLang(user?.lang);
-    const webBase = process.env.WEB_DOMAIN || process.env.WEB_BASE_URL || "https://www.darkshare.store";
-    const url = `${webBase}/pricing?plan=PRO`;
-    await ctx.answerCbQuery();
-    const title = lang === "uk" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/міс` : lang === "ru" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/мес` : lang === "es" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/mes` : lang === "de" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/Monat` : `💎 PRO — ${monthlyPlanUsd("PRO")}/mo`;
-    const benefits = lang === "uk"
-      ? "• 200 перевірок на місяць\n• Моніторинг утечок 24/7\n• Історія + експорт\n• API-доступ\n• Вбудований VPN"
-      : lang === "ru"
-      ? "• 200 проверок в месяц\n• Мониторинг утечек 24/7\n• История + экспорт\n• API-доступ\n• Встроенный VPN"
-      : lang === "es"
-      ? "• 200 comprobaciones/mes\n• Monitoreo 24/7\n• Historial + exportación\n• Acceso API\n• VPN integrada"
-      : lang === "de"
-      ? "• 200 Prüfungen/Monat\n• 24/7-Überwachung\n• Verlauf + Export\n• API-Zugang\n• Integriertes VPN"
-      : "• 200 checks per month\n• 24/7 leak monitoring\n• History + export\n• API access\n• Built-in VPN";
-    await ctx.reply(`*${title}*\n\n${benefits}`, {
-      parse_mode: "Markdown",
-      ...Markup.inlineKeyboard([
-        [Markup.button.url(lang === "uk" ? "Оформити PRO" : lang === "ru" ? "Оформить PRO" : lang === "es" ? "Activar PRO" : lang === "de" ? "PRO aktivieren" : "Activate PRO", url)],
-      ]),
-    });
-  });
+  // Older scan messages also go straight to the native payment picker.
+  bot.action("show_plans_pro", (ctx) => showBotPaymentMethods(ctx, "PRO"));
 
   bot.action("welcome_promo", (ctx) => showBotPlans(ctx, true));
   bot.action(/^welcome_promo_(PRO|ENTERPRISE|GROUPS)$/, (ctx) =>
@@ -6517,9 +6457,12 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Поділись посиланням �
       
       await ctx.telegram.deleteMessage(ctx.chat!.id, processingMsg.message_id);
       
-      await ctx.reply(result, {
+      const flow = checkToCheckoutCopy(lang);
+      const offerPro = shouldOfferPro(qcTier);
+      await ctx.reply(offerPro ? `${result}\n\n${flow.pro}` : result, {
         parse_mode: "Markdown",
         ...Markup.inlineKeyboard([
+          ...(offerPro ? [[cb(flow.buy, "bot_pay_tier_PRO", "success", E.star)]] : []),
           [
             cb(t(lang, "buttons.pdf"), `gen_pdf_${checkType}_${target}`, "primary", E.doc),
             cb(t(lang, "buttons.monitoring"), `add_monitor_${checkType}_${target}`, "primary", E.eye)

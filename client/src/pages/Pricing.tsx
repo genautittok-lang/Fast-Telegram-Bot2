@@ -1,3 +1,4 @@
+import { rememberCheckout } from "@/lib/checkoutIntent";
 import { planMarketing } from "@shared/planMarketing";
 import { CRYPTO_PLAN_PRICES_USD, PLAN_DAILY_CHECKS, TELEGRAM_PLAN_PRICES_STARS, monthlyPlanUsd, discountedUsd } from "@shared/planCatalog";
 import { useState, useEffect } from "react";
@@ -61,7 +62,8 @@ function PricingContent() {
   const startSingleAudit = async (method: "crypto") => {
     if (!isAuthenticated) {
       toast({ title: lang === "uk" ? "Потрібен вхід" : lang === "ru" ? "Нужен вход" : "Sign in required", description: lang === "uk" ? "Увійдіть, щоб придбати разовий аудит." : lang === "ru" ? "Войдите, чтобы оплатить разовый аудит." : "Please sign in to purchase a single audit." });
-      setLocation("/auth");
+      rememberCheckout({ kind: "audit" });
+      setLocation("/login");
       return;
     }
     try {
@@ -92,6 +94,8 @@ function PricingContent() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
+    if (params.get("single") === "1") setAuditOpen(true);
+    if (params.get("period") === "yearly") setIsYearly(true);
     const planParam = params.get("plan");
     const codeParam = params.get("code");
     const validPlans: Array<"PRO" | "ENTERPRISE" | "GROUPS"> = ["PRO", "ENTERPRISE", "GROUPS"];
@@ -171,6 +175,7 @@ function PricingContent() {
 
   const handlePayment = (tier: "PRO" | "ENTERPRISE" | "GROUPS") => {
     if (!user) {
+      rememberCheckout({ kind: "subscription", plan: tier, yearly: isYearly });
       setLocation("/login");
       return;
     }

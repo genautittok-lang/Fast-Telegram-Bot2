@@ -1,5 +1,8 @@
+import { rememberCheckout } from "@/lib/checkoutIntent";
+import { POST_CHECK_PRO_PATH, checkToCheckoutCopy, normalizeGuestCheckTarget, shouldOfferPro } from "@shared/checkToCheckout";
+import { useAuth } from "@/lib/auth";
 import { planMarketing } from "@shared/planMarketing";
-import { ANONYMOUS_DAILY_CHECKS, PLAN_DAILY_CHECKS, SIGNUP_BONUS_CHECKS, SINGLE_AUDIT_CHECKS, SINGLE_AUDIT_USD, monthlyPlanUsd } from "@shared/planCatalog";
+import { ANONYMOUS_DAILY_CHECKS, PLAN_DAILY_CHECKS, TELEGRAM_PLAN_PRICES_STARS, SIGNUP_BONUS_CHECKS, SINGLE_AUDIT_CHECKS, SINGLE_AUDIT_USD, monthlyPlanUsd } from "@shared/planCatalog";
 import { useState, useEffect, useRef, useMemo, useTransition, memo } from "react";
 import { Link } from "wouter";
 import {
@@ -26,7 +29,6 @@ import {
   KeyRound,
   Sparkles,
   Network,
-  Clock,
   Share2,
   Star,
   Check,
@@ -147,13 +149,14 @@ function HeroCheck({ stats }: { stats: SiteStats | null }) {
   const [result, setResult] = useState<QuickCheckResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
-  const detected = useMemo(() => detectType(value), [value]);
+  const detected = useMemo(() => detectType(normalizeGuestCheckTarget(value)), [value]);
   const resultRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [isLg, setIsLg] = useState(false);
   const [phIdx, setPhIdx] = useState(0);
   const [phVis, setPhVis] = useState(true);
   const { t, lang } = useTranslation();
+  const flow = checkToCheckoutCopy(lang);
 
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1024px)");
@@ -235,7 +238,7 @@ function HeroCheck({ stats }: { stats: SiteStats | null }) {
       inputRef.current?.focus();
       return;
     }
-    const type = detectType(value);
+    const type = detectType(normalizeGuestCheckTarget(value));
     if (!type) {
       setError(t('errors.detectFormat'));
       return;
@@ -247,7 +250,7 @@ function HeroCheck({ stats }: { stats: SiteStats | null }) {
         fetch("/api/quick-check", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type, value: value.trim() }),
+          body: JSON.stringify({ type, value: normalizeGuestCheckTarget(value) }),
         }),
         minDelay,
       ]);
@@ -332,15 +335,14 @@ function HeroCheck({ stats }: { stats: SiteStats | null }) {
               className="mt-5 text-balance text-[36px] font-semibold leading-[1.05] tracking-tight text-white sm:mt-6 sm:text-[52px] sm:leading-[1.02] lg:text-[64px]"
               data-testid="text-hero-title"
             >
-              {t('landing.hero.title')}{" "}
-              <span className="bg-gradient-to-r from-cyan-200 to-cyan-400 bg-clip-text text-transparent">{t('landing.hero.titleHighlight')}</span>
+              {flow.hero}
             </h1>
 
             <p
               className="mt-4 max-w-xl text-[14.5px] leading-relaxed text-zinc-300 sm:mt-6 sm:text-[16px]"
               data-testid="text-hero-sub"
             >
-              {t('landing.hero.description', { N: String(OSINT_SOURCES.length) })}
+              {flow.hint}
             </p>
 
             <form onSubmit={submit} className="mt-7 max-w-xl sm:mt-9">
@@ -367,7 +369,7 @@ function HeroCheck({ stats }: { stats: SiteStats | null }) {
                   onChange={(e) => setValue(e.target.value)}
                   placeholder=""
                   aria-label={lang === "uk" ? "Цільовий об'єкт для сканування" : lang === "ru" ? "Цель для сканирования" : lang === "es" ? "Objetivo a escanear" : lang === "de" ? "Scan-Ziel" : "Target to scan"}
-                  className="h-14 w-full rounded-xl border border-white/[0.16] bg-[#111114] pl-11 pr-36 text-[15px] text-white placeholder:text-zinc-500 outline-none transition-colors focus:border-cyan-400/72"
+                  className="h-14 w-full rounded-xl border border-white/[0.16] bg-[#111114] pl-11 pr-40 text-[15px] text-white placeholder:text-zinc-500 outline-none transition-colors focus:border-cyan-400/72"
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
@@ -379,7 +381,7 @@ function HeroCheck({ stats }: { stats: SiteStats | null }) {
                   className="absolute right-1.5 top-1.5 inline-flex h-11 items-center gap-1.5 rounded-lg bg-cyan-400 px-3.5 text-[13.5px] font-semibold text-black shadow-[0_0_32px_-5px_rgba(34,211,238,0.68)] animate-scan-pulse transition-all hover:bg-cyan-300 hover:shadow-[0_0_40px_-4px_rgba(34,211,238,0.82)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 sm:px-4"
                   data-testid="button-check"
                 >
-                  {loading ? <><Loader2 className="h-4 w-4 animate-spin" /> {lang === "uk" ? "Сканую" : lang === "ru" ? "Сканирую" : lang === "es" ? "Escaneando" : lang === "de" ? "Scanne" : "Scanning"}</> : <>{lang === "uk" ? "Сканувати" : lang === "ru" ? "Сканировать" : lang === "es" ? "Escanear" : lang === "de" ? "Scannen" : "Scan"} <ArrowRight className="h-4 w-4" /></>}
+                  {loading ? <><Loader2 className="h-4 w-4 animate-spin" /> {lang === "uk" ? "Сканую" : lang === "ru" ? "Сканирую" : lang === "es" ? "Escaneando" : lang === "de" ? "Scanne" : "Scanning"}</> : <>{flow.free} <ArrowRight className="h-4 w-4" /></>}
                 </button>
               </div>
 
@@ -599,29 +601,18 @@ function maskShareTarget(type: string, raw: string): string {
 
 const ResultCard = memo(function ResultCard({ data }: { data: QuickCheckResponse }) {
   const meta = riskMeta(data.riskLevel);
-  const hidden = data.findingsHidden ?? 4;
   const scanned = data.sourcesScanned || [];
   const sources = data.sourcesChecked || [];
-  const [timeLeft, setTimeLeft] = useState(600);
   const [shared, setShared] = useState(false);
   const { lang } = useTranslation();
 
-  useEffect(() => {
-    const interval = setInterval(() => setTimeLeft(prev => Math.max(0, prev - 1)), 1000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const fmt = (s: number) => `${Math.floor(s / 60).toString().padStart(2, "0")}:${(s % 60).toString().padStart(2, "0")}`;
+  const { user, isLoading, isAuthenticated } = useAuth();
+  const flow = checkToCheckoutCopy(lang);
+  const showOffer = !isLoading && shouldOfferPro(user?.tier);
 
   const L = {
     findings: lang === "uk" ? "Знайдено" : lang === "ru" ? "Найдено" : lang === "es" ? "Encontrado" : lang === "de" ? "Gefunden" : "Findings",
-    hiddenBanner: lang === "uk" ? `ще ${hidden} знахідок заблоковано` : lang === "ru" ? `ещё ${hidden} находок заблокировано` : lang === "es" ? `${hidden} hallazgos más bloqueados` : lang === "de" ? `${hidden} weitere Funde gesperrt` : `${hidden} more findings locked`,
-    expiresIn: lang === "uk" ? "Результат доступний:" : lang === "ru" ? "Результат доступен:" : lang === "es" ? "Disponible por:" : lang === "de" ? "Verfügbar für:" : "Available for:",
-    unlock: lang === "uk" ? `Розблокувати всі ${hidden} знахідки` : lang === "ru" ? `Разблокировать все ${hidden} находки` : lang === "es" ? `Desbloquear los ${hidden} hallazgos` : lang === "de" ? `Alle ${hidden} Funde freischalten` : `Unlock all ${hidden} findings`,
-    unlockSub: lang === "uk" ? "Усі джерела · AI-вердикт · зв'язані акаунти · PDF" : lang === "ru" ? "Все источники · AI-вердикт · связанные аккаунты · PDF" : lang === "es" ? "Todas las fuentes · IA · cuentas vinculadas · PDF" : lang === "de" ? "Alle Quellen · KI-Urteil · verknüpfte Konten · PDF" : "All sources · AI verdict · linked accounts · PDF",
     singleReport: lang === "uk" ? "Разовий звіт — $3" : lang === "ru" ? "Разовый отчёт — $3" : lang === "es" ? "Informe único — $3" : lang === "de" ? "Einzel-Bericht — $3" : "Single report — $3",
-    proSub: lang === "uk" ? `PRO — ${monthlyPlanUsd("PRO")}/міс` : lang === "ru" ? `PRO — ${monthlyPlanUsd("PRO")}/мес` : lang === "es" ? `PRO — ${monthlyPlanUsd("PRO")}/mes` : lang === "de" ? `PRO — ${monthlyPlanUsd("PRO")}/Mo` : `PRO — ${monthlyPlanUsd("PRO")}/mo`,
-    guarantee: lang === "uk" ? "7-денна гарантія · код DARKNEU → −50% на PRO" : lang === "ru" ? "Гарантия 7 дней · код DARKNEU → −50% на PRO" : lang === "es" ? "7 días de garantía · código DARKNEU → −50% en PRO" : lang === "de" ? "7 Tage Garantie · Code DARKNEU → −50% auf PRO" : "7-day guarantee · code DARKNEU → −50% off PRO",
     share: lang === "uk" ? "Поділитись" : lang === "ru" ? "Поделиться" : lang === "es" ? "Compartir" : lang === "de" ? "Teilen" : "Share",
     copiedMsg: lang === "uk" ? "Скопійовано!" : lang === "ru" ? "Скопировано!" : lang === "es" ? "¡Copiado!" : lang === "de" ? "Kopiert!" : "Copied!",
     sourcesTitle: lang === "uk" ? "Перевірено в OSINT-джерелах" : lang === "ru" ? "Проверено в OSINT-источниках" : lang === "es" ? "Verificado en fuentes OSINT" : lang === "de" ? "In OSINT-Quellen geprüft" : "Checked in OSINT sources",
@@ -700,58 +691,25 @@ const ResultCard = memo(function ResultCard({ data }: { data: QuickCheckResponse
             ))}
           </ul>
 
-          {/* Blurred locked findings */}
-          <div className="mt-3 space-y-2" aria-hidden>
-            {Array.from({ length: Math.min(5, Math.max(3, hidden)) }).map((_, i) => (
-              <div key={i} className="flex items-start gap-2">
-                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400" />
-                <div className="h-3.5 w-full max-w-[420px] rounded bg-white/[0.07]" style={{ filter: "blur(3px)", opacity: 0.7 - i * 0.1 }} />
+          <p className="mt-4 text-xs text-zinc-400">{flow.caution}</p>
+          {showOffer && (
+            <section className="mt-5 rounded-xl border border-cyan-400/25 bg-cyan-500/[0.07] p-4" data-testid="post-check-pro">
+              <h2 className="text-sm font-semibold text-white">{flow.title}</h2>
+              <p className="mt-1 text-[13px] text-zinc-300">{flow.pro}</p>
+              <p className="mt-1 text-xs text-zinc-400">{monthlyPlanUsd("PRO")} USD / {TELEGRAM_PLAN_PRICES_STARS.PRO.monthly} Stars · {flow.term}</p>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <Link
+                  href={isAuthenticated ? POST_CHECK_PRO_PATH : "/login"}
+                  onClick={() => { if (!isAuthenticated) rememberCheckout({ kind: "subscription", plan: "PRO", yearly: false }); }}
+                  className="inline-flex min-h-10 items-center rounded-lg bg-cyan-400 px-4 text-sm font-semibold text-zinc-950 hover:bg-cyan-300" data-testid="link-buy-pro">
+                  {flow.buy}
+                </Link>
+                <Link href="/pricing?single=1" className="text-xs text-zinc-300 underline underline-offset-4 hover:text-white" data-testid="link-buy-single">
+                  {L.singleReport}
+                </Link>
               </div>
-            ))}
-          </div>
-
-          {/* UPGRADED PAYWALL */}
-          <div className="mt-5 overflow-hidden rounded-xl border border-rose-400/35 bg-gradient-to-br from-rose-950/45 via-zinc-900/60 to-zinc-950">
-            <div className="flex items-center justify-between gap-3 border-b border-rose-500/20 bg-rose-500/[0.07] px-4 py-2.5">
-              <div className="flex items-center gap-2 text-[11.5px] font-medium text-rose-300/90">
-                <span className="relative flex h-1.5 w-1.5 shrink-0">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-500" />
-                </span>
-                {L.hiddenBanner}
-              </div>
-              <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-                <Clock className="h-3 w-3" />
-                <span>{L.expiresIn}</span>
-                <span className="font-mono font-semibold text-zinc-200 tabular-nums">{fmt(timeLeft)}</span>
-              </div>
-            </div>
-            <div className="p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="text-[13.5px] font-semibold text-white">{L.unlock}</div>
-                  <div className="mt-0.5 text-[11.5px] text-zinc-400">{L.unlockSub}</div>
-                </div>
-                <div className="flex items-center gap-2 w-full sm:w-auto">
-                  <Link href={`/pricing?single=1&t=${encodeURIComponent(data.target)}&type=${data.type}`} className="flex-1 sm:flex-none">
-                    <span className="relative flex h-9 w-full cursor-pointer items-center justify-center rounded-lg bg-white px-3.5 text-[12.5px] font-semibold text-black hover:bg-zinc-100 transition-all hover:scale-[1.02] hover:shadow-[0_0_18px_-2px_rgba(255,255,255,0.45)]" data-testid="link-buy-single">
-                      <span className="absolute -inset-[3px] rounded-[10px] bg-white/20 animate-ping opacity-40 pointer-events-none" />
-                      {L.singleReport}
-                    </span>
-                  </Link>
-                  <Link href="/pricing?plan=PRO&code=DARKNEU" className="flex-1 sm:flex-none">
-                    <span className="flex h-9 w-full cursor-pointer items-center justify-center rounded-lg border border-cyan-400/45 bg-cyan-500/[0.12] px-3.5 text-[12.5px] font-semibold text-cyan-200 hover:bg-cyan-500/[0.22] hover:shadow-[0_0_16px_-3px_rgba(34,211,238,0.30)] transition-all" data-testid="link-buy-pro">
-                      {L.proSub}
-                    </span>
-                  </Link>
-                </div>
-              </div>
-              <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-emerald-400/80">
-                <Check className="h-3 w-3 shrink-0" />
-                {L.guarantee}
-              </div>
-            </div>
-          </div>
+            </section>
+          )}
         </div>
 
         {/* Share on mobile */}
@@ -1918,182 +1876,6 @@ function LiveActivity() {
 }
 
 /* ─────────── Promo popup (premium card) ─────────── */
-function PromoBar() {
-  const [show, setShow] = useState(false);
-  const [gone, setGone] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const { lang } = useTranslation();
-  const cardRef = useRef<HTMLDivElement | null>(null);
-  const prevFocusRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    if (typeof sessionStorage !== "undefined" && sessionStorage.getItem("ds-promo-hide")) return;
-
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const tryShow = () => {
-      // Show promo ONLY after user has handled the cookie banner.
-      // CookieBanner writes "ds_cookie_consent" to localStorage on accept/reject.
-      const consent = typeof localStorage !== "undefined" ? localStorage.getItem("ds_cookie_consent") : "all";
-      if (!consent) return;
-      timer = setTimeout(() => setShow(true), 2500);
-    };
-
-    tryShow();
-
-    // If cookie banner is still up, wait for it to be dismissed (storage event + custom event).
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === "ds_cookie_consent" && e.newValue) tryShow();
-    };
-    const onConsent = () => tryShow();
-    window.addEventListener("storage", onStorage);
-    window.addEventListener("ds:cookie-consent-saved", onConsent);
-
-    // Fallback poll (storage event doesn't fire in the same tab that wrote it)
-    const poll = setInterval(() => {
-      if (typeof localStorage !== "undefined" && localStorage.getItem("ds_cookie_consent")) {
-        tryShow();
-        clearInterval(poll);
-      }
-    }, 1000);
-
-    return () => {
-      if (timer) clearTimeout(timer);
-      clearInterval(poll);
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener("ds:cookie-consent-saved", onConsent);
-    };
-  }, []);
-  const dismiss = () => {
-    setGone(true);
-    if (typeof sessionStorage !== "undefined") sessionStorage.setItem("ds-promo-hide", "1");
-  };
-  const later = () => {
-    setGone(true);
-    if (typeof sessionStorage !== "undefined") sessionStorage.setItem("ds-promo-hide", "1");
-  };
-  useEffect(() => {
-    if (!show || gone) return;
-    prevFocusRef.current = (document.activeElement as HTMLElement) || null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const focusable = cardRef.current?.querySelectorAll<HTMLElement>('button, a, [tabindex]:not([tabindex="-1"])');
-    focusable?.[0]?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); dismiss(); return; }
-      if (e.key !== "Tab" || !focusable || focusable.length === 0) return;
-      const first = focusable[0]; const last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
-      prevFocusRef.current?.focus?.();
-    };
-  }, [show, gone]);
-  const copyAndGo = () => {
-    navigator.clipboard.writeText("DARKNEU").then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    });
-  };
-  if (!show || gone) return null;
-
-  const T = {
-    eyebrow: lang === "uk" ? "Ексклюзивна пропозиція" : lang === "ru" ? "Эксклюзивное предложение" : lang === "es" ? "Oferta exclusiva" : lang === "de" ? "Exklusives Angebot" : "Exclusive offer",
-    headline: lang === "uk" ? "−50% на перший місяць PRO" : lang === "ru" ? "−50% на первый месяц PRO" : lang === "es" ? "−50% en tu primer mes PRO" : lang === "de" ? "−50% auf den ersten PRO-Monat" : "−50% off your first PRO month",
-    sub: lang === "uk" ? `${PLAN_DAILY_CHECKS.PRO} перевірок на день, AI-аналітика, моніторинг 24/7` : lang === "ru" ? `${PLAN_DAILY_CHECKS.PRO} проверок в день, AI-аналитика, мониторинг 24/7` : lang === "es" ? `${PLAN_DAILY_CHECKS.PRO} verificaciones al día, IA, monitoreo 24/7` : lang === "de" ? `${PLAN_DAILY_CHECKS.PRO} Prüfungen pro Tag, KI, 24/7 Überwachung` : `${PLAN_DAILY_CHECKS.PRO} checks per day, AI insights, 24/7 monitoring`,
-    codeLabel: lang === "uk" ? "Промокод" : lang === "ru" ? "Промокод" : lang === "es" ? "Código" : lang === "de" ? "Code" : "Promo code",
-    activate: lang === "uk" ? "Активувати" : lang === "ru" ? "Активировать" : lang === "es" ? "Activar" : lang === "de" ? "Aktivieren" : "Activate",
-    later: lang === "uk" ? "Пізніше" : lang === "ru" ? "Позже" : lang === "es" ? "Más tarde" : lang === "de" ? "Später" : "Later",
-    copied: lang === "uk" ? "Скопійовано!" : lang === "ru" ? "Скопировано!" : lang === "es" ? "¡Copiado!" : lang === "de" ? "Kopiert!" : "Copied!",
-  };
-
-  return (
-    <>
-      {/* backdrop */}
-      <div className="fixed inset-0 z-[90] bg-black/45 backdrop-blur-sm animate-fade-in" onClick={dismiss} aria-hidden />
-      {/* viewport-safe wrapper centers the card while leaving room for browser chrome on phones */}
-      <div className="pointer-events-none fixed inset-0 z-[100] flex justify-center px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] items-start sm:items-center">
-      {/* card */}
-      <div ref={cardRef} className="pointer-events-auto flex max-h-full w-full max-w-md animate-fade-up flex-col overflow-y-auto rounded-2xl border border-cyan-400/30 bg-gradient-to-br from-[#0B1015]/98 via-[#0A0D12]/98 to-[#080B0F]/98 shadow-[0_24px_80px_-12px_rgba(0,0,0,0.85),0_0_60px_-8px_rgba(34,211,238,0.32)] backdrop-blur-2xl" role="dialog" aria-modal="true" aria-label={T.eyebrow}>
-        {/* close */}
-        <button
-          onClick={dismiss}
-          className="absolute right-3 top-3 z-10 grid h-8 w-8 place-items-center rounded-full bg-white/[0.06] text-zinc-400 transition-all hover:bg-white/[0.12] hover:text-white"
-          aria-label="Close"
-          data-testid="button-promo-close"
-        >
-          <X className="h-4 w-4" />
-        </button>
-
-        {/* hero image — shorter on phone so action buttons stay visible */}
-        <div className="relative h-28 sm:h-44 w-full overflow-hidden bg-[#06080B]">
-          <img
-            src={promoShieldImg}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover opacity-90"
-            loading="lazy"
-            decoding="async"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-[#0A0D12]" />
-          {/* eyebrow badge */}
-          <div className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-1 text-[10.5px] font-medium uppercase tracking-[0.16em] text-cyan-300 backdrop-blur-md shadow-[0_0_16px_-4px_rgba(34,211,238,0.5)]">
-            <Sparkles className="h-3 w-3" />
-            {T.eyebrow}
-          </div>
-        </div>
-
-        {/* body */}
-        <div className="px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
-          <h3 className="text-[20px] font-semibold leading-tight tracking-tight text-white sm:text-[22px]">
-            {T.headline}
-          </h3>
-          <p className="mt-1.5 text-[13px] leading-relaxed text-zinc-400">{T.sub}</p>
-
-          {/* code block */}
-          <button
-            type="button"
-            onClick={copyAndGo}
-            className="mt-4 flex w-full items-center justify-between gap-3 rounded-xl border border-cyan-400/25 bg-cyan-500/[0.06] px-4 py-3 text-left transition-all hover:border-cyan-400/45 hover:bg-cyan-500/[0.10]"
-            data-testid="button-promo-copy-code"
-          >
-            <div>
-              <div className="text-[10.5px] font-medium uppercase tracking-[0.16em] text-zinc-500">{T.codeLabel}</div>
-              <div className="mt-0.5 font-mono text-[18px] font-bold tracking-[0.12em] text-cyan-300">DARKNEU</div>
-            </div>
-            <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-              {copied ? <><Check className="h-3.5 w-3.5 text-emerald-400" /><span className="text-emerald-300">{T.copied}</span></> : <><Copy className="h-3.5 w-3.5" /></>}
-            </div>
-          </button>
-
-          {/* actions */}
-          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:gap-2.5">
-            <button
-              onClick={later}
-              className="inline-flex h-11 flex-1 items-center justify-center rounded-xl border border-white/[0.12] bg-white/[0.04] px-4 text-[13px] font-medium text-zinc-300 transition-all hover:border-white/[0.22] hover:bg-white/[0.08] hover:text-white"
-              data-testid="button-promo-later"
-            >
-              {T.later}
-            </button>
-            <Link href="/pricing?plan=PRO&code=DARKNEU" className="flex-[1.4]">
-              <span
-                onClick={dismiss}
-                className="inline-flex h-11 w-full cursor-pointer items-center justify-center rounded-xl bg-cyan-400 px-4 text-[13px] font-semibold text-black shadow-[0_0_24px_-4px_rgba(34,211,238,0.6)] transition-all hover:bg-cyan-300 hover:shadow-[0_0_32px_-3px_rgba(34,211,238,0.8)] active:scale-[0.98]"
-                data-testid="button-promo-activate"
-              >
-                {T.activate}
-                <ArrowRight className="ml-1.5 h-4 w-4" />
-              </span>
-            </Link>
-          </div>
-        </div>
-      </div>
-      </div>
-    </>
-  );
-}
-
 /* ─────────── Scroll-to-top button ─────────── */
 function ScrollToTop() {
   const [visible, setVisible] = useState(false);
@@ -2277,7 +2059,6 @@ export default function Home() {
         <FAQ />
         <CTABottom stats={stats} />
       </div>
-      <PromoBar />
       <ScrollToTop />
       <Footer />
     </div>

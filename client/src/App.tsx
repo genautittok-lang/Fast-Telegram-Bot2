@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { takeCheckout } from "@/lib/checkoutIntent";
 import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -88,7 +90,15 @@ function PersistentBottomBar() {
 }
 
 function Router() {
-  const [location] = useLocation();
+  const [location, navigate] = useLocation();
+  const { isAuthenticated, requiresTwoFactor } = useAuth();
+  useEffect(() => {
+    // All supported login routes finish on the dashboard. Resume only a
+    // previously chosen product, after authentication; never create an invoice here.
+    if (location !== "/dashboard" || !isAuthenticated || requiresTwoFactor) return;
+    const destination = takeCheckout();
+    if (destination) navigate(destination, { replace: true });
+  }, [location, isAuthenticated, requiresTwoFactor, navigate]);
 
   return (
     <AnimatePresence mode="wait" initial={false}>
