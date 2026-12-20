@@ -1,3 +1,4 @@
+import { PRO_REPORT_DEMO_PATH, proReportPreview } from "@shared/proReportPreview";
 import { rememberCheckout } from "@/lib/checkoutIntent";
 import { POST_CHECK_PRO_PATH, checkToCheckoutCopy, normalizeGuestCheckTarget, shouldOfferPro } from "@shared/checkToCheckout";
 import { useAuth } from "@/lib/auth";
@@ -703,6 +704,9 @@ const ResultCard = memo(function ResultCard({ data }: { data: QuickCheckResponse
                   onClick={() => { if (!isAuthenticated) rememberCheckout({ kind: "subscription", plan: "PRO", yearly: false }); }}
                   className="inline-flex min-h-10 items-center rounded-lg bg-cyan-400 px-4 text-sm font-semibold text-zinc-950 hover:bg-cyan-300" data-testid="link-buy-pro">
                   {flow.buy}
+                </Link>
+                <Link href={PRO_REPORT_DEMO_PATH} className="text-xs text-cyan-200 underline underline-offset-4 hover:text-white" data-testid="link-demo-report-from-check">
+                  {proReportPreview(lang).link}
                 </Link>
                 <Link href="/pricing?single=1" className="text-xs text-zinc-300 underline underline-offset-4 hover:text-white" data-testid="link-buy-single">
                   {L.singleReport}

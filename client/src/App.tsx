@@ -1,3 +1,5 @@
+import ProReportPreview from "@/pages/ProReportPreview";
+import { PRO_REPORT_DEMO_PATH } from "@shared/proReportPreview";
 import { useEffect } from "react";
 import { takeCheckout } from "@/lib/checkoutIntent";
 import { Switch, Route, useLocation } from "wouter";
@@ -115,6 +117,7 @@ function Router() {
           <Route path="/account" component={Account} />
           <Route path="/admin" component={Admin} />
           <Route path="/pricing" component={Pricing} />
+          <Route path={PRO_REPORT_DEMO_PATH} component={ProReportPreview} />
           <Route path="/support" component={Support} />
           <Route path="/api-docs" component={ApiDocs} />
           <Route path="/teams/join/:code" component={JoinTeam} />
