@@ -24,11 +24,11 @@ test("all five locales quote exact Stars and lead to the same payment action", (
   }
 });
 
-test("language selection opens the dashboard and old entry callbacks still work", () => {
+test("language selection opens free checking and old entry callbacks still work", () => {
   const bot = readFileSync(new URL("./bot.ts", import.meta.url), "utf8");
   assert.doesNotMatch(bot, /loadGateConfig|checkChannelSub|partnerChannelSubscribed/);
   const languageHandler = bot.slice(bot.indexOf("bot.action(/^lang_/"), bot.indexOf("function generateProgressBar"));
-  assert.match(languageHandler, /await showDashboard\(ctx, tgId, true\)/);
+  assert.match(languageHandler, /await showCheckMenu\(ctx\)/);
   assert.match(bot, /\["enter_panel_first", "bot_partner_gate_check"\]/);
   assert.match(bot, /bot.command\(\["plans", "buy"\]/);
   assert.match(bot, /bot.command\(\["support", "paysupport"\]/);
