@@ -1,3 +1,4 @@
+import { CRYPTO_PLAN_PRICES_USD, type PaidPlan } from "./shared/planCatalog";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
@@ -5,6 +6,13 @@ import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
 
 export default defineConfig({
   plugins: [
+    {
+      name: "darkshare-plan-metadata",
+      transformIndexHtml(html) {
+        return html.replace(/__DS_(PRO|ENTERPRISE|GROUPS)_MONTHLY_USD__/g,
+          (_, plan: PaidPlan) => String(CRYPTO_PLAN_PRICES_USD[plan].monthly));
+      },
+    },
     react(),
     runtimeErrorOverlay(),
     ...(process.env.NODE_ENV !== "production" &&

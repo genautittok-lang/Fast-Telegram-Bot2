@@ -1,3 +1,4 @@
+import { monthlyPlanUsd } from "@shared/planCatalog";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -483,7 +484,7 @@ export default function ApiDocs() {
                   <div className="min-w-0">
                     <div className="text-[12.5px] font-medium text-white">API access requires PRO or Enterprise</div>
                     <p className="mt-1 text-[12.5px] text-zinc-500">
-                      Read the docs free — generate a real key on the <span className="text-cyan-300">$9/mo PRO</span> or <span className="text-cyan-300">$29/mo Enterprise</span> plan.
+                      Read the docs free — generate a real key on the <span className="text-cyan-300">{monthlyPlanUsd("PRO")}/mo PRO</span> or <span className="text-cyan-300">{monthlyPlanUsd("ENTERPRISE")}/mo Enterprise</span> plan.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">

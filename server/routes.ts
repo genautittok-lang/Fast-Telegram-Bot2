@@ -1,3 +1,4 @@
+import { ANONYMOUS_DAILY_CHECKS, CRYPTO_PLAN_PRICES_USD, PLAN_DAILY_CHECKS, SINGLE_AUDIT_CHECKS as SINGLE_AUDIT_CREDITS, SINGLE_AUDIT_USD, discountedUsd } from "../shared/planCatalog";
 import express from "express";
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
@@ -1296,14 +1297,7 @@ ${urlEntries}
     const user = authReq.user!;
     const userTier = (user.tier || "FREE").toUpperCase();
     
-    const DAILY_LIMITS: Record<string, number> = {
-      FREE: 1,
-      PRO: 50,
-      ENTERPRISE: Infinity,
-      GROUPS: Infinity,
-    };
-    
-    const dailyLimit = DAILY_LIMITS[userTier] || 1;
+    const dailyLimit = PLAN_DAILY_CHECKS[userTier] || PLAN_DAILY_CHECKS.FREE;
     let dailyRemaining = Infinity;
 
     if (dailyLimit !== Infinity) {
@@ -1457,7 +1451,7 @@ ${urlEntries}
 
   app.post("/api/quick-check", async (req, res) => {
     const ip = req.ip || "unknown";
-    if (rateLimit("quickcheck:" + ip, 3, 86400000)) {
+    if (rateLimit("quickcheck:" + ip, ANONYMOUS_DAILY_CHECKS, 86400000)) {
       return res.status(429).json({ error: "Daily quick check limit reached. Sign up for more!" });
     }
 
@@ -1577,14 +1571,7 @@ ${urlEntries}
     const user = authReq.user!;
     const userTier = (user.tier || "FREE").toUpperCase();
     
-    const DAILY_LIMITS: Record<string, number> = {
-      FREE: 1,
-      PRO: 50,
-      ENTERPRISE: Infinity,
-      GROUPS: Infinity,
-    };
-    
-    const dailyLimit = DAILY_LIMITS[userTier] || 1;
+    const dailyLimit = PLAN_DAILY_CHECKS[userTier] || PLAN_DAILY_CHECKS.FREE;
     
     if (dailyLimit !== Infinity) {
       // Count today's checks from activity_log (no target stored — privacy safe)
@@ -2198,11 +2185,7 @@ ${urlEntries}
   const CRYPTO_PAY_API = "https://pay.crypt.bot/api";
   const CRYPTO_PAY_TOKEN = process.env.CRYPTO_PAY_API_TOKEN || "";
 
-  const CRYPTO_PAY_USD_PRICES: Record<string, Record<string, number>> = {
-    PRO: { monthly: 10, yearly: 100 },
-    ENTERPRISE: { monthly: 35, yearly: 349 },
-    GROUPS: { monthly: 55, yearly: 549 },
-  };
+  const CRYPTO_PAY_USD_PRICES: Record<string, Record<string, number>> = CRYPTO_PLAN_PRICES_USD;
 
   app.post("/api/payments/cryptopay/create", loadUser, requireAuth, async (req, res) => {
     const authReq = req as AuthenticatedRequest;
@@ -2231,7 +2214,7 @@ ${urlEntries}
           const used = await storage.hasUserUsedCoupon(coupon.id, authReq.user!.id);
           if (!used) {
             await storage.useCoupon(coupon.id, authReq.user!.id);
-            amount = Math.round(amount * (1 - (coupon.value || 0) / 100) * 100) / 100;
+            amount = discountedUsd(amount, coupon.value || 0);
             promoValid = true;
           }
         }
@@ -2416,9 +2399,6 @@ ${urlEntries}
   });
 
   // ==================== SINGLE AUDIT (CRYPTO ONLY) ====================
-
-  const SINGLE_AUDIT_USD = 3;
-  const SINGLE_AUDIT_CREDITS = 5;
 
   app.post("/api/payments/single-audit/create", loadUser, requireAuth, async (req, res) => {
     const authReq = req as AuthenticatedRequest;

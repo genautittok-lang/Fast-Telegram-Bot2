@@ -1,3 +1,4 @@
+import { ANONYMOUS_DAILY_CHECKS, PLAN_DAILY_CHECKS, SIGNUP_BONUS_CHECKS, SINGLE_AUDIT_CHECKS, SINGLE_AUDIT_USD, monthlyPlanUsd } from "@shared/planCatalog";
 import { useState, useEffect, useRef, useMemo, useTransition, memo } from "react";
 import { Link } from "wouter";
 import {
@@ -387,7 +388,7 @@ function HeroCheck({ stats }: { stats: SiteStats | null }) {
                     {typeIcon(detected, "h-3 w-3")} {lang === "uk" ? "виявлено" : lang === "ru" ? "определено" : lang === "es" ? "detectado" : lang === "de" ? "erkannt" : "detected"}: {typeLabel(detected, lang)}
                   </span>
                 ) : (
-                  <span>{lang === "uk" ? "3 анонімних сканування / день · без реєстрації" : lang === "ru" ? "3 анонимных сканирования / день · без регистрации" : lang === "es" ? "3 escaneos anónimos / día · sin registro" : lang === "de" ? "3 anonyme Scans / Tag · ohne Anmeldung" : "3 anonymous scans / day · no signup"}</span>
+                  <span>{lang === "uk" ? "3 анонімних сканування / день · без реєстрації" : lang === "ru" ? "3 анонимных сканирования / день · без регистрации" : lang === "es" ? `${ANONYMOUS_DAILY_CHECKS} escaneos anónimos / día · sin registro` : lang === "de" ? `${ANONYMOUS_DAILY_CHECKS} anonyme Scans / Tag · ohne Anmeldung` : `${ANONYMOUS_DAILY_CHECKS} anonymous scans / day · no signup`}</span>
                 )}
                 <span className="text-zinc-400/70">·</span>
                 <span>{lang === "uk" ? "TLS шифрування · нуль логів запитів" : lang === "ru" ? "TLS шифрование · ноль логов запросов" : lang === "es" ? "Cifrado TLS · cero registros de consultas" : lang === "de" ? "TLS-Verschlüsselung · keine Protokollierung" : "TLS encrypted · zero query logs"}</span>
@@ -618,7 +619,7 @@ const ResultCard = memo(function ResultCard({ data }: { data: QuickCheckResponse
     unlock: lang === "uk" ? `Розблокувати всі ${hidden} знахідки` : lang === "ru" ? `Разблокировать все ${hidden} находки` : lang === "es" ? `Desbloquear los ${hidden} hallazgos` : lang === "de" ? `Alle ${hidden} Funde freischalten` : `Unlock all ${hidden} findings`,
     unlockSub: lang === "uk" ? "Усі джерела · AI-вердикт · зв'язані акаунти · PDF" : lang === "ru" ? "Все источники · AI-вердикт · связанные аккаунты · PDF" : lang === "es" ? "Todas las fuentes · IA · cuentas vinculadas · PDF" : lang === "de" ? "Alle Quellen · KI-Urteil · verknüpfte Konten · PDF" : "All sources · AI verdict · linked accounts · PDF",
     singleReport: lang === "uk" ? "Разовий звіт — $3" : lang === "ru" ? "Разовый отчёт — $3" : lang === "es" ? "Informe único — $3" : lang === "de" ? "Einzel-Bericht — $3" : "Single report — $3",
-    proSub: lang === "uk" ? "PRO — $9/міс" : lang === "ru" ? "PRO — $9/мес" : lang === "es" ? "PRO — $9/mes" : lang === "de" ? "PRO — $9/Mo" : "PRO — $9/mo",
+    proSub: lang === "uk" ? `PRO — ${monthlyPlanUsd("PRO")}/міс` : lang === "ru" ? `PRO — ${monthlyPlanUsd("PRO")}/мес` : lang === "es" ? `PRO — ${monthlyPlanUsd("PRO")}/mes` : lang === "de" ? `PRO — ${monthlyPlanUsd("PRO")}/Mo` : `PRO — ${monthlyPlanUsd("PRO")}/mo`,
     guarantee: lang === "uk" ? "7-денна гарантія · код DARKNEU → −50% на PRO" : lang === "ru" ? "Гарантия 7 дней · код DARKNEU → −50% на PRO" : lang === "es" ? "7 días de garantía · código DARKNEU → −50% en PRO" : lang === "de" ? "7 Tage Garantie · Code DARKNEU → −50% auf PRO" : "7-day guarantee · code DARKNEU → −50% off PRO",
     share: lang === "uk" ? "Поділитись" : lang === "ru" ? "Поделиться" : lang === "es" ? "Compartir" : lang === "de" ? "Teilen" : "Share",
     copiedMsg: lang === "uk" ? "Скопійовано!" : lang === "ru" ? "Скопировано!" : lang === "es" ? "¡Copiado!" : lang === "de" ? "Kopiert!" : "Copied!",
@@ -1164,7 +1165,9 @@ function PricingTeaser() {
   const locked   = (t: string): PlanFeature => ({ text: t, included: false });
 
   const f = {
-    scan3:    lang === "uk" ? "3 сканування / день" : lang === "ru" ? "3 сканирования / день" : lang === "es" ? "3 escaneos / día" : lang === "de" ? "3 Scans / Tag" : "3 scans / day",
+    scanPro: lang === "uk" ? `${PLAN_DAILY_CHECKS.PRO} перевірок / день` : lang === "ru" ? `${PLAN_DAILY_CHECKS.PRO} проверок / день` : lang === "es" ? `${PLAN_DAILY_CHECKS.PRO} verificaciones / día` : lang === "de" ? `${PLAN_DAILY_CHECKS.PRO} Prüfungen / Tag` : `${PLAN_DAILY_CHECKS.PRO} checks / day`,
+    scanAudit: lang === "uk" ? `${SINGLE_AUDIT_CHECKS} перевірок` : lang === "ru" ? `${SINGLE_AUDIT_CHECKS} проверок` : lang === "es" ? `${SINGLE_AUDIT_CHECKS} verificaciones` : lang === "de" ? `${SINGLE_AUDIT_CHECKS} Prüfungen` : `${SINGLE_AUDIT_CHECKS} checks`,
+    scanFree: lang === "uk" ? `${PLAN_DAILY_CHECKS.FREE} перевірка / день + ${SIGNUP_BONUS_CHECKS} бонусних при реєстрації` : lang === "ru" ? `${PLAN_DAILY_CHECKS.FREE} проверка / день + ${SIGNUP_BONUS_CHECKS} бонусных при регистрации` : lang === "es" ? `${PLAN_DAILY_CHECKS.FREE} verificación / día + ${SIGNUP_BONUS_CHECKS} de bono al registrarse` : lang === "de" ? `${PLAN_DAILY_CHECKS.FREE} Prüfung / Tag + ${SIGNUP_BONUS_CHECKS} Bonus bei Anmeldung` : `${PLAN_DAILY_CHECKS.FREE} check / day + ${SIGNUP_BONUS_CHECKS} signup bonus`,
     scanUnl:  lang === "uk" ? "Необмежені сканування" : lang === "ru" ? "Безлимитные сканирования" : lang === "es" ? "Escaneos ilimitados" : lang === "de" ? "Unbegrenzte Scans" : "Unlimited scans",
     basic:    lang === "uk" ? "Базові результати" : lang === "ru" ? "Базовые результаты" : lang === "es" ? "Resultados básicos" : lang === "de" ? "Basisergebnisse" : "Basic results",
     full:     lang === "uk" ? "Повні результати + PDF" : lang === "ru" ? "Полные результаты + PDF" : lang === "es" ? "Resultados completos + PDF" : lang === "de" ? "Volle Ergebnisse + PDF" : "Full results + PDF",
@@ -1183,29 +1186,29 @@ function PricingTeaser() {
       note: lang === "uk" ? "назавжди" : lang === "ru" ? "навсегда" : lang === "es" ? "siempre" : lang === "de" ? "für immer" : "forever",
       href: "/login",
       testId: "link-price-free",
-      features: [unlocked(f.scan3), unlocked(f.basic), locked(f.full), locked(f.monitor), locked(f.api)],
+      features: [unlocked(f.scanFree), unlocked(f.basic), locked(f.full), locked(f.monitor), locked(f.api)],
     },
     {
       name: "Single",
-      price: "$3",
+      price: `$${SINGLE_AUDIT_USD}`,
       note: perReport,
       href: "/pricing?single=1",
       testId: "link-price-single",
-      features: [unlocked(f.scanUnl), unlocked(f.full), locked(f.monitor), locked(f.api), locked(f.vpn2)],
+      features: [unlocked(f.scanAudit), unlocked(f.full), locked(f.monitor), locked(f.api), locked(f.vpn2)],
     },
     {
       name: "PRO",
-      price: "$9",
+      price: monthlyPlanUsd("PRO"),
       note: perMonth,
       href: "/pricing?plan=PRO&code=DARKNEU",
       testId: "link-price-pro",
       hot: true,
       badge: mostPopular,
-      features: [unlocked(f.scanUnl), unlocked(f.full), unlocked(f.monitor), unlocked(f.api), unlocked(f.vpn2)],
+      features: [unlocked(f.scanPro), unlocked(f.full), unlocked(f.monitor), unlocked(f.api), unlocked(f.vpn2)],
     },
     {
       name: "Enterprise",
-      price: "$29",
+      price: monthlyPlanUsd("ENTERPRISE"),
       note: perMonth,
       href: "/pricing?plan=ENTERPRISE",
       testId: "link-price-enterprise",
@@ -1373,7 +1376,7 @@ function FAQ() {
       { q: "How is it different from Have I Been Pwned?", a: `HIBP only checks email breaches. DarkShare covers email, phone, username, wallet, domain and IP — using ${OSINT_SOURCES.length}+ open sources and threat feeds, not just one database.` },
       { q: "Are my queries stored?", a: "Free checks — no. Paid plans only store your own scan history, accessible only to you. Delete it in one click." },
       { q: "Can I get a refund?", a: "Yes — within 7 days for PRO subscription, no questions asked. Single reports are non-refundable, but you can see a preview for free." },
-      { q: "How do I pay?", a: "Card with Apple/Google Pay, Telegram Stars, or crypto (USDT/BTC via CryptoBot). All methods available on the pricing page." },
+      { q: "How do I pay?", a: "Pay with Telegram Stars or Crypto Pay. See the pricing page for both options." },
     ],
     uk: [
       { q: "Це легально?", a: "Так. Використовуємо лише публічні джерела та API: HIBP, AbuseIPDB, VirusTotal, ончейн-дані, OSINT-каталоги. Жодних зливів без правових підстав." },
@@ -1997,7 +2000,7 @@ function PromoBar() {
   const T = {
     eyebrow: lang === "uk" ? "Ексклюзивна пропозиція" : lang === "ru" ? "Эксклюзивное предложение" : lang === "es" ? "Oferta exclusiva" : lang === "de" ? "Exklusives Angebot" : "Exclusive offer",
     headline: lang === "uk" ? "−50% на перший місяць PRO" : lang === "ru" ? "−50% на первый месяц PRO" : lang === "es" ? "−50% en tu primer mes PRO" : lang === "de" ? "−50% auf den ersten PRO-Monat" : "−50% off your first PRO month",
-    sub: lang === "uk" ? "Безлімітні перевірки, AI-аналітика, моніторинг 24/7" : lang === "ru" ? "Безлимитные проверки, AI-аналитика, мониторинг 24/7" : lang === "es" ? "Verificaciones ilimitadas, IA, monitoreo 24/7" : lang === "de" ? "Unbegrenzte Prüfungen, KI, 24/7 Überwachung" : "Unlimited checks, AI insights, 24/7 monitoring",
+    sub: lang === "uk" ? `${PLAN_DAILY_CHECKS.PRO} перевірок на день, AI-аналітика, моніторинг 24/7` : lang === "ru" ? `${PLAN_DAILY_CHECKS.PRO} проверок в день, AI-аналитика, мониторинг 24/7` : lang === "es" ? `${PLAN_DAILY_CHECKS.PRO} verificaciones al día, IA, monitoreo 24/7` : lang === "de" ? `${PLAN_DAILY_CHECKS.PRO} Prüfungen pro Tag, KI, 24/7 Überwachung` : `${PLAN_DAILY_CHECKS.PRO} checks per day, AI insights, 24/7 monitoring`,
     codeLabel: lang === "uk" ? "Промокод" : lang === "ru" ? "Промокод" : lang === "es" ? "Código" : lang === "de" ? "Code" : "Promo code",
     activate: lang === "uk" ? "Активувати" : lang === "ru" ? "Активировать" : lang === "es" ? "Activar" : lang === "de" ? "Aktivieren" : "Activate",
     later: lang === "uk" ? "Пізніше" : lang === "ru" ? "Позже" : lang === "es" ? "Más tarde" : lang === "de" ? "Später" : "Later",
@@ -2234,7 +2237,7 @@ export default function Home() {
               name: "Is there a free tier?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "Yes. The FREE tier lets you run quick checks daily. PRO ($9/mo) unlocks unlimited scans, monitoring, PDF exports and the API. ENTERPRISE ($29/mo) and GROUPS ($49/mo) add bulk checks and team features.",
+                text: `Yes. The FREE tier lets you run quick checks daily. PRO (${monthlyPlanUsd("PRO")}/mo) includes ${PLAN_DAILY_CHECKS.PRO} daily checks, monitoring, PDF exports and the API. ENTERPRISE (${monthlyPlanUsd("ENTERPRISE")}/mo) and GROUPS (${monthlyPlanUsd("GROUPS")}/mo) add bulk checks and team features.`,
               },
             },
             {

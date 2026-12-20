@@ -1,3 +1,4 @@
+import { monthlyPlanUsd } from "@shared/planCatalog";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
@@ -678,7 +679,7 @@ function TeamsContent() {
               <Shield className="w-5 h-5 text-violet-400 flex-shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium">{lang === "uk" ? "Оновити до GROUPS" : lang === "ru" ? "Обновить до GROUPS" : lang === "es" ? "Actualizar a GROUPS" : lang === "de" ? "Auf GROUPS upgraden" : "Upgrade to GROUPS"}</p>
-                <p className="text-xs text-muted-foreground">{lang === "uk" ? "Командні функції потребують GROUPS ($55/міс) або ENTERPRISE" : lang === "ru" ? "Командные функции требуют GROUPS ($55/мес) или ENTERPRISE" : lang === "es" ? "Las funciones de equipo requieren GROUPS ($55/mes) o ENTERPRISE" : lang === "de" ? "Teamfunktionen erfordern GROUPS ($55/Mo) oder ENTERPRISE" : "Team features require GROUPS ($55/mo) or ENTERPRISE tier"}</p>
+                <p className="text-xs text-muted-foreground">{lang === "uk" ? `Командні функції потребують GROUPS (${monthlyPlanUsd("GROUPS")}/міс) або ENTERPRISE` : lang === "ru" ? `Командные функции требуют GROUPS (${monthlyPlanUsd("GROUPS")}/мес) или ENTERPRISE` : lang === "es" ? `Las funciones de equipo requieren GROUPS (${monthlyPlanUsd("GROUPS")}/mes) o ENTERPRISE` : lang === "de" ? `Teamfunktionen erfordern GROUPS (${monthlyPlanUsd("GROUPS")}/Mo) oder ENTERPRISE` : `Team features require GROUPS (${monthlyPlanUsd("GROUPS")}/mo) or ENTERPRISE tier`}</p>
               </div>
               <Button size="sm" onClick={() => setLocation("/pricing")} data-testid="button-upgrade-groups">
                 {t('pricing.upgrade')}
