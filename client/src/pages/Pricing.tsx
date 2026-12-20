@@ -1,3 +1,4 @@
+import { CRYPTO_PLAN_PRICES_USD, PLAN_DAILY_CHECKS, TELEGRAM_PLAN_PRICES_STARS, monthlyPlanUsd, discountedUsd } from "@shared/planCatalog";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLocation } from "wouter";
@@ -34,11 +35,7 @@ import {
 } from "lucide-react";
 
 
-const PRICES = {
-  PRO: { monthly: 9, yearly: 90 },
-  ENTERPRISE: { monthly: 29, yearly: 290 },
-  GROUPS: { monthly: 49, yearly: 490 },
-};
+const PRICES = CRYPTO_PLAN_PRICES_USD;
 
 function PricingContent() {
   const [, setLocation] = useLocation();
@@ -200,11 +197,18 @@ function PricingContent() {
   };
 
   const getFinalAmount = (tier: "PRO" | "ENTERPRISE" | "GROUPS") => {
-    let base = getPrice(tier);
+    let base: number = getPrice(tier);
     if (promoApplied && promoDiscount > 0) {
-      base = +(base * (1 - promoDiscount / 100)).toFixed(2);
+      base = discountedUsd(base, promoDiscount);
     }
     return base;
+  };
+
+  const getStarAmount = (tier: "PRO" | "ENTERPRISE" | "GROUPS", withPromo = true) => {
+    const base = TELEGRAM_PLAN_PRICES_STARS[tier][isYearly ? "yearly" : "monthly"];
+    return withPromo && promoApplied && promoDiscount > 0
+      ? Math.max(1, Math.round(base * (1 - promoDiscount / 100)))
+      : base;
   };
 
   const handleCryptoPay = async (tier: "PRO" | "ENTERPRISE" | "GROUPS") => {
@@ -1003,14 +1007,7 @@ function PricingContent() {
                         {showPaymentModal} {t('pricing.planLabel')}
                       </h3>
                       <p className="text-muted-foreground text-[11.5px] sm:text-xs truncate">
-                        {isYearly ? t('pricing.yearlySubscription') : t('pricing.monthlySubscription')} — {getFinalAmount(showPaymentModal) < getPrice(showPaymentModal) ? (
-                          <>
-                            <span className="line-through text-muted-foreground/50">${getPrice(showPaymentModal)}</span>{" "}
-                            <span className={`font-semibold ${showPaymentModal === "PRO" ? "text-cyan-400" : showPaymentModal === "ENTERPRISE" ? "text-amber-400" : "text-violet-400"}`}>${getFinalAmount(showPaymentModal)} USD</span>
-                          </>
-                        ) : (
-                          <span className="font-semibold text-white">${getPrice(showPaymentModal)} USD</span>
-                        )}
+                        {isYearly ? t('pricing.yearlySubscription') : t('pricing.monthlySubscription')}
                       </p>
                     </div>
                   </div>
@@ -1054,21 +1051,7 @@ function PricingContent() {
                             <div className="text-[11px] text-muted-foreground mt-0.5">{t('pricing.starsNote') || "Pay with Stars in Telegram"}</div>
                           </div>
                           <div className="flex flex-col items-end gap-0.5">
-                            {(() => {
-                              const starPrices: Record<string, Record<string, number>> = {
-                                PRO: { monthly: 500, yearly: 5000 },
-                                ENTERPRISE: { monthly: 1750, yearly: 17500 },
-                                GROUPS: { monthly: 2750, yearly: 27500 },
-                              };
-                              const base = showPaymentModal ? starPrices[showPaymentModal]?.[isYearly ? "yearly" : "monthly"] || 0 : 0;
-                              const finalStars = promoApplied && promoDiscount > 0 ? Math.max(1, Math.round(base * (1 - promoDiscount / 100))) : base;
-                              return (
-                                <>
-                                  <span className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-yellow-500/20 to-amber-500/15 text-xs font-bold text-yellow-400 border border-yellow-500/25 shadow-sm">{finalStars} ⭐</span>
-                                  <span className="text-[9px] text-muted-foreground/60">≈ ${(finalStars * 0.019).toFixed(2)}</span>
-                                </>
-                              );
-                            })()}
+                            <span className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-yellow-500/20 to-amber-500/15 text-xs font-bold text-yellow-400 border border-yellow-500/25 shadow-sm">{getStarAmount(showPaymentModal)} ⭐</span>
                           </div>
                         </button>
 
@@ -1134,13 +1117,13 @@ function PricingContent() {
                       {promoApplied && <p className="text-xs text-cyan-400 mt-1">-{promoDiscount}% {t('pricing.promoAppliedLabel') || "discount applied"}</p>}
                     </div>
 
-                    {promoApplied && showPaymentModal && (
+                    {promoApplied && selectedMethod && (
                       <div className="p-3 rounded-xl bg-gradient-to-br from-cyan-500/10 to-transparent border border-cyan-500/30">
                         <div className="flex items-center justify-between text-sm">
                           <span className="text-muted-foreground">{t('pricing.totalAmount') || "Total"}</span>
                           <div className="flex items-center gap-2">
-                            <span className="line-through text-muted-foreground text-xs">${getPrice(showPaymentModal)}</span>
-                            <span className="text-cyan-400 font-bold text-lg">${getFinalAmount(showPaymentModal)}</span>
+                            <span className="line-through text-muted-foreground text-xs">{selectedMethod === "stars" ? `${getStarAmount(showPaymentModal, false)} ⭐` : `$${getPrice(showPaymentModal)}`}</span>
+                            <span className="text-cyan-400 font-bold text-lg">{selectedMethod === "stars" ? `${getStarAmount(showPaymentModal)} ⭐` : `$${getFinalAmount(showPaymentModal)}`}</span>
                           </div>
                         </div>
                       </div>
@@ -1245,20 +1228,8 @@ function PricingContent() {
                           <p className="text-sm font-bold text-white mb-0.5">Telegram Stars</p>
                           <p className="text-[11px] text-muted-foreground mb-3">{t('pricing.starsOfficialPayment') || "Official Telegram payment"}</p>
                           <div className="text-3xl font-bold bg-gradient-to-r from-yellow-400 to-amber-400 bg-clip-text text-transparent mb-2">
-                            {(() => {
-                              const starPrices: Record<string, Record<string, number>> = {
-                                PRO: { monthly: 500, yearly: 5000 },
-                                ENTERPRISE: { monthly: 1750, yearly: 17500 },
-                                GROUPS: { monthly: 2750, yearly: 27500 },
-                              };
-                              const base = showPaymentModal ? starPrices[showPaymentModal]?.[isYearly ? "yearly" : "monthly"] || 0 : 0;
-                              const final = promoApplied && promoDiscount > 0 ? Math.max(1, Math.round(base * (1 - promoDiscount / 100))) : base;
-                              return `${final} Stars`;
-                            })()}
+                            {getStarAmount(showPaymentModal)} Stars
                           </div>
-                          <p className="text-xs text-muted-foreground/80 mb-3">
-                            ~${getFinalAmount(showPaymentModal)} USD
-                          </p>
                           <p className="text-[11px] text-muted-foreground/60 leading-relaxed">
                             {t('pricing.starsRedirectNote') || "You will be redirected to our Telegram bot to complete the payment with Stars"}
                           </p>
@@ -1268,14 +1239,8 @@ function PricingContent() {
                           className="w-full bg-gradient-to-r from-yellow-600 to-amber-500 hover:from-yellow-500 hover:to-amber-400 text-white font-semibold py-5 rounded-2xl shadow-lg shadow-yellow-500/20 transition-all duration-200"
                           onClick={() => {
                             const botUsername = "DarkShare1Bot";
-                            const starPrices: Record<string, Record<string, number>> = {
-                              PRO: { monthly: 500, yearly: 5000 },
-                              ENTERPRISE: { monthly: 1750, yearly: 17500 },
-                              GROUPS: { monthly: 2750, yearly: 27500 },
-                            };
-                            const tier = showPaymentModal || "PRO";
-                            const base = starPrices[tier]?.[isYearly ? "yearly" : "monthly"] || 500;
-                            const starsAmount = promoApplied && promoDiscount > 0 ? Math.max(1, Math.round(base * (1 - promoDiscount / 100))) : base;
+                            const tier = showPaymentModal;
+                            const starsAmount = getStarAmount(tier);
                             const deepLink = `https://t.me/${botUsername}?start=stars_${tier}_${starsAmount}`;
                             window.open(deepLink, "_blank");
                           }}
@@ -1397,8 +1362,8 @@ export default function Pricing() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-background via-background to-background/95 overflow-x-hidden max-w-[100vw]">
       <Seo
-        title="Pricing — FREE / PRO $9 / ENTERPRISE $30 / GROUPS $45"
-        description="Transparent pricing for DARKSHARE OSINT platform. Free tier available. PRO from $9/mo unlocks unlimited scans, monitoring, PDF reports & full REST API. Pay with card, Apple Pay, Google Pay, Telegram Stars, or crypto."
+        title={`Pricing — FREE / PRO ${monthlyPlanUsd("PRO")} / ENTERPRISE ${monthlyPlanUsd("ENTERPRISE")} / GROUPS ${monthlyPlanUsd("GROUPS")}`}
+        description={`Transparent pricing for DARKSHARE. PRO includes ${PLAN_DAILY_CHECKS.PRO} checks per day. Pay with Crypto Pay or Telegram Stars.`}
         keywords="OSINT pricing, threat intelligence pricing, security API pricing, DARKSHARE plans"
         path="/pricing"
         type="product"

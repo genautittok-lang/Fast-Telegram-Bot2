@@ -1,3 +1,4 @@
+import { CRYPTO_PLAN_PRICES_USD, PLAN_DAILY_CHECKS, SIGNUP_BONUS_CHECKS, TELEGRAM_PLAN_PRICES_STARS, monthlyPlanUsd } from "../shared/planCatalog";
 import { Telegraf, Markup, Context } from "telegraf";
 import { IStorage } from "./storage";
 import { generateDetailedPDF, generateFindings, generateMetadata } from "./pdfGenerator";
@@ -217,13 +218,13 @@ export async function setupBot(storage: IStorage) {
         { tag: "h3", children: [tl("⭐ Тарифні плани", "⭐ Тарифные планы", "⭐ Subscription Plans", pl)] },
         { tag: "p", children: [{ tag: "b", children: ["🆓 FREE — $0/month"] }] },
         { tag: "ul", children: [
-          { tag: "li", children: ["3 free trial checks"] },
+          { tag: "li", children: [`${PLAN_DAILY_CHECKS.FREE} check/day + ${SIGNUP_BONUS_CHECKS} signup bonus`] },
           { tag: "li", children: ["Basic analysis"] },
           { tag: "li", children: ["30-day history"] },
           { tag: "li", children: ["1 monitor"] },
           { tag: "li", children: ["Community chat"] },
         ]},
-        { tag: "p", children: [{ tag: "b", children: ["⭐ PRO — $10/month"] }] },
+        { tag: "p", children: [{ tag: "b", children: [`⭐ PRO — ${monthlyPlanUsd("PRO")}/month`] }] },
         { tag: "ul", children: [
           { tag: "li", children: ["50 checks per day"] },
           { tag: "li", children: ["Full analysis + API access"] },
@@ -231,14 +232,14 @@ export async function setupBot(storage: IStorage) {
           { tag: "li", children: ["PDF reports + Bulk checks"] },
           { tag: "li", children: ["Priority support + Inline mode"] },
         ]},
-        { tag: "p", children: [{ tag: "b", children: ["👑 ENTERPRISE — $35/month"] }] },
+        { tag: "p", children: [{ tag: "b", children: [`👑 ENTERPRISE — ${monthlyPlanUsd("ENTERPRISE")}/month`] }] },
         { tag: "ul", children: [
           { tag: "li", children: ["Unlimited checks + all modules"] },
           { tag: "li", children: ["Unlimited API + 50 monitors"] },
           { tag: "li", children: ["Teams + API Documentation"] },
           { tag: "li", children: ["Security Widget + Personal manager"] },
         ]},
-        { tag: "p", children: [{ tag: "b", children: ["👥 GROUPS — $55/month"] }] },
+        { tag: "p", children: [{ tag: "b", children: [`👥 GROUPS — ${monthlyPlanUsd("GROUPS")}/month`] }] },
         { tag: "ul", children: [
           { tag: "li", children: ["Everything from Enterprise + up to 10 team members"] },
           { tag: "li", children: ["Team analytics + shared reports + team chat"] },
@@ -695,11 +696,7 @@ export async function setupBot(storage: IStorage) {
       const starsTier = starsMatch[1].toUpperCase();
       const requestedStars = parseInt(starsMatch[2]);
       
-      const canonicalStarPrices: Record<string, Record<string, number>> = {
-        PRO: { monthly: 500, yearly: 5000 },
-        ENTERPRISE: { monthly: 1750, yearly: 17500 },
-        GROUPS: { monthly: 2750, yearly: 27500 },
-      };
+      const canonicalStarPrices: Record<string, Record<string, number>> = TELEGRAM_PLAN_PRICES_STARS;
       
       if (["PRO", "ENTERPRISE", "GROUPS"].includes(starsTier) && canonicalStarPrices[starsTier]) {
         const monthlyPrice = canonicalStarPrices[starsTier].monthly;
@@ -1747,7 +1744,7 @@ ${referralStats.count >= 5 ? pe("check") : "⬜"} ${pe("people")} 5+`;
         
         const promoText = `✅ *${lang === "uk" ? "Промокод активовано!" : lang === "ru" ? "Промокод активирован!" : lang === "es" ? "¡Código promocional activado!" : lang === "de" ? "Promo-Code aktiviert!" : "Promo code activated!"}*\n\n🎁 ${lang === "uk" ? "Знижка" : lang === "ru" ? "Скидка" : lang === "es" ? "Descuento" : lang === "de" ? "Rabatt" : "Discount"}: -${coupon.value}%\n💰 ${lang === "uk" ? "Нова ціна" : lang === "ru" ? "Новая цена" : lang === "es" ? "Nuevo precio" : lang === "de" ? "Neuer Preis" : "New price"}: ~~${basePrice}~~ ${discountedPrice} UAH\n\n${lang === "uk" ? "Оберіть спосіб оплати:" : lang === "ru" ? "Выберите способ оплаты:" : lang === "es" ? "Seleccione método de pago:" : lang === "de" ? "Zahlungsmethode wählen:" : "Select payment method:"}`;
         
-        const starPricesPromo: Record<string, number> = { PRO: 500, ENTERPRISE: 1750, GROUPS: 2750 };
+        const starPricesPromo: Record<string, number> = { PRO: TELEGRAM_PLAN_PRICES_STARS.PRO.monthly, ENTERPRISE: TELEGRAM_PLAN_PRICES_STARS.ENTERPRISE.monthly, GROUPS: TELEGRAM_PLAN_PRICES_STARS.GROUPS.monthly };
         const discountedStars = Math.round(starPricesPromo[tier] * (1 - (coupon.value || 0) / 100));
         
         await ctx.reply(promoText, {
@@ -2287,14 +2284,7 @@ ${referralStats.count >= 5 ? pe("check") : "⬜"} ${pe("people")} 5+`;
     if (user) {
       const userTier = (user.tier || "FREE").toUpperCase();
       
-      const DAILY_LIMITS: Record<string, number> = {
-        FREE: 1,
-        PRO: 50,
-        ENTERPRISE: Infinity,
-        GROUPS: Infinity,
-      };
-      
-      const dailyLimit = DAILY_LIMITS[userTier] || 1;
+      const dailyLimit = PLAN_DAILY_CHECKS[userTier] || PLAN_DAILY_CHECKS.FREE;
       
       if (dailyLimit !== Infinity) {
         const today = new Date();
@@ -2604,8 +2594,7 @@ ${pe("link")} ${escHtml(checkResult.sources.slice(0, 3).join(" · "))}`;
       const checkTier = (user.tier || "FREE").toUpperCase();
       if (checkTier !== "ENTERPRISE" && checkTier !== "GROUPS") {
         // Decrement bonus pool only when daily quota is exhausted
-        const DAILY_LIMITS_DEC: Record<string, number> = { FREE: 1, PRO: 50 };
-        const dailyLimitDec = DAILY_LIMITS_DEC[checkTier] || 1;
+        const dailyLimitDec = PLAN_DAILY_CHECKS[checkTier] || PLAN_DAILY_CHECKS.FREE;
         const todayD = new Date(); todayD.setHours(0, 0, 0, 0);
         const reportsD = await storage.getReports(user.id);
         const todayChecksD = reportsD.filter(r => r.generatedAt && new Date(r.generatedAt) >= todayD).length;
@@ -2644,24 +2633,24 @@ ${pe("link")} ${escHtml(checkResult.sources.slice(0, 3).join(" · "))}`;
     if (isFree) {
       if (left === 0) {
         hookLine = lang === "uk"
-          ? `\n\n${pe("warning")} <b>Безкоштовні перевірки закінчилися.</b> ${pe("diamond")} PRO — $9/міс, безлімітні перевірки + моніторинг 24/7.`
+          ? `\n\n${pe("warning")} <b>Безкоштовні перевірки закінчилися.</b> ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/міс, ${PLAN_DAILY_CHECKS.PRO} перевірок/день + моніторинг 24/7.`
           : lang === "ru"
-          ? `\n\n${pe("warning")} <b>Бесплатные проверки закончились.</b> ${pe("diamond")} PRO — $9/мес, безлимит + мониторинг 24/7.`
+          ? `\n\n${pe("warning")} <b>Бесплатные проверки закончились.</b> ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/мес, ${PLAN_DAILY_CHECKS.PRO} проверок/день + мониторинг 24/7.`
           : lang === "es"
-          ? `\n\n${pe("warning")} <b>Comprobaciones gratuitas agotadas.</b> ${pe("diamond")} PRO — $9/mes, ilimitado + monitoreo 24/7.`
+          ? `\n\n${pe("warning")} <b>Comprobaciones gratuitas agotadas.</b> ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/mes, ${PLAN_DAILY_CHECKS.PRO} verificaciones/día + monitoreo 24/7.`
           : lang === "de"
-          ? `\n\n${pe("warning")} <b>Kostenlose Prüfungen aufgebraucht.</b> ${pe("diamond")} PRO — $9/Monat, unbegrenzt + 24/7-Überwachung.`
-          : `\n\n${pe("warning")} <b>Free checks used up.</b> ${pe("diamond")} PRO — $9/mo, unlimited + 24/7 monitoring.`;
+          ? `\n\n${pe("warning")} <b>Kostenlose Prüfungen aufgebraucht.</b> ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/Monat, ${PLAN_DAILY_CHECKS.PRO} Prüfungen/Tag + 24/7-Überwachung.`
+          : `\n\n${pe("warning")} <b>Free checks used up.</b> ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/mo, ${PLAN_DAILY_CHECKS.PRO} checks/day + 24/7 monitoring.`;
       } else if (left <= 2) {
         hookLine = lang === "uk"
-          ? `\n\n${pe("soon")} Залишилось <b>${left}</b> безкоштовних перевірок. ${pe("diamond")} PRO — $9/міс, без обмежень.`
+          ? `\n\n${pe("soon")} Залишилось <b>${left}</b> безкоштовних перевірок. ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/міс, ${PLAN_DAILY_CHECKS.PRO} перевірок/день.`
           : lang === "ru"
-          ? `\n\n${pe("soon")} Осталось <b>${left}</b> бесплатных проверок. ${pe("diamond")} PRO — $9/мес, без ограничений.`
+          ? `\n\n${pe("soon")} Осталось <b>${left}</b> бесплатных проверок. ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/мес, ${PLAN_DAILY_CHECKS.PRO} проверок/день.`
           : lang === "es"
-          ? `\n\n${pe("soon")} Quedan <b>${left}</b> comprobaciones gratis. ${pe("diamond")} PRO — $9/mes, sin límite.`
+          ? `\n\n${pe("soon")} Quedan <b>${left}</b> comprobaciones gratis. ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/mes, ${PLAN_DAILY_CHECKS.PRO} verificaciones/día.`
           : lang === "de"
-          ? `\n\n${pe("soon")} Noch <b>${left}</b> kostenlose Prüfungen. ${pe("diamond")} PRO — $9/Monat, unbegrenzt.`
-          : `\n\n${pe("soon")} <b>${left}</b> free checks left. ${pe("diamond")} PRO — $9/mo, unlimited.`;
+          ? `\n\n${pe("soon")} Noch <b>${left}</b> kostenlose Prüfungen. ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/Monat, ${PLAN_DAILY_CHECKS.PRO} Prüfungen/Tag.`
+          : `\n\n${pe("soon")} <b>${left}</b> free checks left. ${pe("diamond")} PRO — ${monthlyPlanUsd("PRO")}/mo, ${PLAN_DAILY_CHECKS.PRO} checks/day.`;
       } else if (isHighRisk) {
         hookLine = lang === "uk"
           ? `\n\n${pe("key")} Хочеш бачити <b>усі</b> знахідки та джерела? Розблокуй повний звіт — $3.`
@@ -2675,7 +2664,7 @@ ${pe("link")} ${escHtml(checkResult.sources.slice(0, 3).join(" · "))}`;
       }
     }
 
-    const proRowLabel = lang === "uk" ? "💎 PRO — $9/міс" : lang === "ru" ? "💎 PRO — $9/мес" : lang === "es" ? "💎 PRO — $9/mes" : lang === "de" ? "💎 PRO — $9/Mon." : "💎 PRO — $9/mo";
+    const proRowLabel = lang === "uk" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/міс` : lang === "ru" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/мес` : lang === "es" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/mes` : lang === "de" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/Mon.` : `💎 PRO — ${monthlyPlanUsd("PRO")}/mo`;
     const singleRowLabel = lang === "uk" ? "🔓 Повний звіт — $3" : lang === "ru" ? "🔓 Полный отчёт — $3" : lang === "es" ? "🔓 Informe — $3" : lang === "de" ? "🔓 Vollbericht — $3" : "🔓 Full report — $3";
 
     const upgradeRow = isFree
@@ -2736,7 +2725,7 @@ ${pe("link")} ${escHtml(checkResult.sources.slice(0, 3).join(" · "))}`;
     const webBase = process.env.WEB_DOMAIN || process.env.WEB_BASE_URL || "https://www.darkshare.store";
     const url = `${webBase}/pricing?plan=PRO`;
     await ctx.answerCbQuery();
-    const title = lang === "uk" ? "💎 PRO — $9/міс" : lang === "ru" ? "💎 PRO — $9/мес" : lang === "es" ? "💎 PRO — $9/mes" : lang === "de" ? "💎 PRO — $9/Monat" : "💎 PRO — $9/mo";
+    const title = lang === "uk" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/міс` : lang === "ru" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/мес` : lang === "es" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/mes` : lang === "de" ? `💎 PRO — ${monthlyPlanUsd("PRO")}/Monat` : `💎 PRO — ${monthlyPlanUsd("PRO")}/mo`;
     const benefits = lang === "uk"
       ? "• 200 перевірок на місяць\n• Моніторинг утечок 24/7\n• Історія + експорт\n• API-доступ\n• Вбудований VPN"
       : lang === "ru"
@@ -2797,15 +2786,13 @@ ${pe("link")} ${escHtml(checkResult.sources.slice(0, 3).join(" · "))}`;
     await ctx.answerCbQuery();
 
     const uahPrices: Record<string, number> = { PRO: 410, ENTERPRISE: 1435, GROUPS: 2255 };
-    const starPrices: Record<string, number> = { PRO: 500, ENTERPRISE: 1750, GROUPS: 2750 };
+    const starPrices: Record<string, number> = { PRO: TELEGRAM_PLAN_PRICES_STARS.PRO.monthly, ENTERPRISE: TELEGRAM_PLAN_PRICES_STARS.ENTERPRISE.monthly, GROUPS: TELEGRAM_PLAN_PRICES_STARS.GROUPS.monthly };
 
     let discount = 50;
-    let couponId: string | null = null;
     try {
       const coupon = await storage.getCouponByCode(WELCOME_PROMO_CODE);
       if (coupon && coupon.isActive) {
         if (coupon.value) discount = coupon.value;
-        couponId = coupon.id;
         // If this coupon is tier-restricted and doesn't match, fall back to no discount screen.
         if (coupon.tier && coupon.tier !== tier) {
           await ctx.reply(lang === "uk" ? "❗ Промокод не діє для цього тарифу." : lang === "ru" ? "❗ Промокод не действует для этого тарифа." : "❗ Promo not valid for this plan.");
@@ -3118,16 +3105,16 @@ ${faqText}`;
     const tgId = ctx.from!.id.toString();
     const lang = await getLang(tgId);
 
-    const groupsTitle = lang === "uk" ? "GROUPS — $55/міс" : lang === "ru" ? "GROUPS — $55/мес" : lang === "es" ? "GROUPS — $55/mes" : lang === "de" ? "GROUPS — $55/Mon" : "GROUPS — $55/mo";
+    const groupsTitle = lang === "uk" ? `GROUPS — ${monthlyPlanUsd("GROUPS")}/міс` : lang === "ru" ? `GROUPS — ${monthlyPlanUsd("GROUPS")}/мес` : lang === "es" ? `GROUPS — ${monthlyPlanUsd("GROUPS")}/mes` : lang === "de" ? `GROUPS — ${monthlyPlanUsd("GROUPS")}/Mon` : `GROUPS — ${monthlyPlanUsd("GROUPS")}/mo`;
     const groupsDetails = lang === "uk"
-      ? "Все з ENTERPRISE + до 5 робочих місць, спільна історія, ролі, аудит-лог."
+      ? "Все з ENTERPRISE + до 10 учасників, спільна історія, ролі, аудит-лог."
       : lang === "ru"
-      ? "Всё из ENTERPRISE + до 5 рабочих мест, общая история, роли, аудит-лог."
+      ? "Всё из ENTERPRISE + до 10 участников, общая история, роли, аудит-лог."
       : lang === "es"
-      ? "Todo de ENTERPRISE + hasta 5 puestos, historial compartido, roles, registro de auditoría."
+      ? "Todo de ENTERPRISE + hasta 10 miembros, historial compartido, roles, registro de auditoría."
       : lang === "de"
-      ? "Alles aus ENTERPRISE + bis zu 5 Plätze, gemeinsamer Verlauf, Rollen, Audit-Log."
-      : "Everything in ENTERPRISE + up to 5 seats, shared history, roles, audit log.";
+      ? "Alles aus ENTERPRISE + bis zu 10 Mitglieder, gemeinsamer Verlauf, Rollen, Audit-Log."
+      : "Everything in ENTERPRISE + up to 10 members, shared history, roles, audit log.";
     const buyGroupsLabel = lang === "uk" ? "Купити GROUPS" : lang === "ru" ? "Купить GROUPS" : lang === "es" ? "Comprar GROUPS" : lang === "de" ? "GROUPS kaufen" : "Buy GROUPS";
 
     const text =
@@ -3163,9 +3150,9 @@ ${faqText}`;
     const text = `${pe("card")} <b>${escHtml(titleText)}</b>\n\n${pe("crown")} ${escHtml(pickText)}`;
     
     const keyboard = Markup.inlineKeyboard([
-      [cb("PRO — $10/mo (410 UAH)", "bot_pay_tier_PRO", "success", E.money)],
-      [cb("ENTERPRISE — $35/mo (1435 UAH)", "bot_pay_tier_ENTERPRISE", "success", E.money)],
-      [cb("GROUPS — $55/mo (2255 UAH)", "bot_pay_tier_GROUPS", "success", E.money)],
+      [cb(`PRO — ${monthlyPlanUsd("PRO")}/mo via Crypto Pay`, "bot_pay_tier_PRO", "success", E.money)],
+      [cb(`ENTERPRISE — ${monthlyPlanUsd("ENTERPRISE")}/mo via Crypto Pay`, "bot_pay_tier_ENTERPRISE", "success", E.money)],
+      [cb(`GROUPS — ${monthlyPlanUsd("GROUPS")}/mo via Crypto Pay`, "bot_pay_tier_GROUPS", "success", E.money)],
       [cb(t(lang, "buttons.back"), "back_to_dashboard", "danger", E.back)]
     ]);
     
@@ -3181,19 +3168,15 @@ ${faqText}`;
     const tgId = ctx.from!.id.toString();
     const lang = await getLang(tgId);
     
-    const uahPrices: Record<string, number> = { PRO: 410, ENTERPRISE: 1435, GROUPS: 2255 };
-    const usdPrices: Record<string, number> = { PRO: 10, ENTERPRISE: 35, GROUPS: 55 };
-    const starPrices: Record<string, number> = { PRO: 500, ENTERPRISE: 1750, GROUPS: 2750 };
+    const usdPrices: Record<string, number> = { PRO: CRYPTO_PLAN_PRICES_USD.PRO.monthly, ENTERPRISE: CRYPTO_PLAN_PRICES_USD.ENTERPRISE.monthly, GROUPS: CRYPTO_PLAN_PRICES_USD.GROUPS.monthly };
+    const starPrices: Record<string, number> = { PRO: TELEGRAM_PLAN_PRICES_STARS.PRO.monthly, ENTERPRISE: TELEGRAM_PLAN_PRICES_STARS.ENTERPRISE.monthly, GROUPS: TELEGRAM_PLAN_PRICES_STARS.GROUPS.monthly };
 
-    const amountLabel = lang === "uk" ? "Сума" : lang === "ru" ? "Сумма" : lang === "es" ? "Monto" : lang === "de" ? "Betrag" : "Amount";
     const pickMethodText = lang === "uk" ? "Оберіть спосіб оплати:" : lang === "ru" ? "Выберите способ оплаты:" : lang === "es" ? "Selecciona el método de pago:" : lang === "de" ? "Zahlungsmethode wählen:" : "Select payment method:";
-    const tipText = lang === "uk" ? "Сума в гривнях (UAH). Ваш банк автоматично конвертує з вашої валюти." : lang === "ru" ? "Сумма в гривнах (UAH). Ваш банк автоматически конвертирует из вашей валюты." : lang === "es" ? "Monto en UAH. Tu banco convierte automáticamente desde tu moneda." : lang === "de" ? "Betrag in UAH. Deine Bank rechnet automatisch um." : "Amount in UAH. Your bank converts automatically from your currency.";
 
     const text =
       `${pe("card")} <b>${escHtml(tier)}</b>\n\n` +
-      `${pe("money")} ${escHtml(amountLabel)}: <b>${uahPrices[tier]} UAH</b> (~$${usdPrices[tier]} USD)\n\n` +
-      `${pe("rocket")} ${escHtml(pickMethodText)}\n\n` +
-      `${pe("bulb")} <i>${escHtml(tipText)}</i>`;
+      `${pe("money")} Crypto Pay: <b>$${usdPrices[tier]} USD</b>\n\n` +
+      `${pe("rocket")} ${escHtml(pickMethodText)}`;
     
     const keyboard = Markup.inlineKeyboard([
       [cb(`⭐ Telegram Stars (${starPrices[tier]} ⭐)`, `bot_pay_method_${tier}_stars`, "primary", E.star)],
@@ -3214,7 +3197,7 @@ ${faqText}`;
     const tgId = ctx.from!.id.toString();
     const lang = await getLang(tgId);
     
-    const starPrices: Record<string, number> = { PRO: 500, ENTERPRISE: 1750, GROUPS: 2750 };
+    const starPrices: Record<string, number> = { PRO: TELEGRAM_PLAN_PRICES_STARS.PRO.monthly, ENTERPRISE: TELEGRAM_PLAN_PRICES_STARS.ENTERPRISE.monthly, GROUPS: TELEGRAM_PLAN_PRICES_STARS.GROUPS.monthly };
     const stars = starPrices[tier];
     
     try {
@@ -3344,7 +3327,7 @@ ${faqText}`;
     const tgId = ctx.from!.id.toString();
     const lang = await getLang(tgId);
     
-    const starPrices: Record<string, number> = { PRO: 500, ENTERPRISE: 1750, GROUPS: 2750 };
+    const starPrices: Record<string, number> = { PRO: TELEGRAM_PLAN_PRICES_STARS.PRO.monthly, ENTERPRISE: TELEGRAM_PLAN_PRICES_STARS.ENTERPRISE.monthly, GROUPS: TELEGRAM_PLAN_PRICES_STARS.GROUPS.monthly };
     const baseStars = starPrices[tier];
     const discountedStars = Math.max(1, Math.round(baseStars * (1 - discount / 100)));
     
@@ -3395,7 +3378,7 @@ ${faqText}`;
     const tgId = ctx.from!.id.toString();
     const lang = await getLang(tgId);
     
-    const usdPrices: Record<string, number> = { PRO: 10, ENTERPRISE: 35, GROUPS: 55 };
+    const usdPrices: Record<string, number> = { PRO: CRYPTO_PLAN_PRICES_USD.PRO.monthly, ENTERPRISE: CRYPTO_PLAN_PRICES_USD.ENTERPRISE.monthly, GROUPS: CRYPTO_PLAN_PRICES_USD.GROUPS.monthly };
     const amount = usdPrices[tier];
     const CRYPTO_PAY_TOKEN = process.env.CRYPTO_PAY_API_TOKEN || "";
     
@@ -3506,11 +3489,10 @@ ${faqText}`;
     const tgId = ctx.from!.id.toString();
     const lang = await getLang(tgId);
     
-    const uahPrices: Record<string, number> = { PRO: 410, ENTERPRISE: 1435, GROUPS: 2255 };
-    const usdPrices: Record<string, number> = { PRO: 10, ENTERPRISE: 35, GROUPS: 55 };
-    const starPrices: Record<string, number> = { PRO: 500, ENTERPRISE: 1750, GROUPS: 2750 };
+    const usdPrices: Record<string, number> = { PRO: CRYPTO_PLAN_PRICES_USD.PRO.monthly, ENTERPRISE: CRYPTO_PLAN_PRICES_USD.ENTERPRISE.monthly, GROUPS: CRYPTO_PLAN_PRICES_USD.GROUPS.monthly };
+    const starPrices: Record<string, number> = { PRO: TELEGRAM_PLAN_PRICES_STARS.PRO.monthly, ENTERPRISE: TELEGRAM_PLAN_PRICES_STARS.ENTERPRISE.monthly, GROUPS: TELEGRAM_PLAN_PRICES_STARS.GROUPS.monthly };
     
-    const text = `💳 *${tier}*\n\n${lang === "uk" ? "Сума" : lang === "ru" ? "Сумма" : "Amount"}: ${uahPrices[tier]} UAH (~$${usdPrices[tier]} USD)\n\n${lang === "uk" ? "Оберіть спосіб оплати:" : lang === "ru" ? "Выберите способ оплаты:" : "Select payment method:"}\n\n${lang === "uk" ? "💡 Сума в гривнях (UAH). Ваш банк автоматично конвертує з вашої валюти." : lang === "ru" ? "💡 Сумма в гривнах (UAH). Ваш банк автоматически конвертирует из вашей валюты." : "💡 Amount in UAH. Your bank converts automatically from your currency."}`;
+    const text = `💳 *${tier}*\n\nCrypto Pay: $${usdPrices[tier]} USD\n\n${lang === "uk" ? "Оберіть спосіб оплати:" : lang === "ru" ? "Выберите способ оплаты:" : "Select payment method:"}`;
     
     const keyboard = Markup.inlineKeyboard([
       [cb(`⭐ Telegram Stars (${starPrices[tier]} ⭐)`, `bot_pay_method_${tier}_stars`, "primary", E.star)],
@@ -3760,11 +3742,11 @@ ${faqText}`;
         de: "Trojan Reality · keine Logs · viele Standorte",
       },
       proRequired: {
-        uk: "🔐 DarkShare VPN доступний на тарифах PRO / ENTERPRISE / GROUPS\n\nУсі тарифи: 20+ країн · Trojan Reality · нуль логів\n\n• PRO — 2 пристрої · $9/міс\n• ENTERPRISE — 5 пристроїв · $29/міс\n• GROUPS — 5 пристроїв/учасник · керування командою · $55/міс\n\nПрацює на iOS, Android, Windows, macOS, Linux.\n\nПісля покупки підписка активується автоматично.",
-        ru: "🔐 DarkShare VPN доступен на тарифах PRO / ENTERPRISE / GROUPS\n\nВсе тарифы: 20+ стран · Trojan Reality · ноль логов\n\n• PRO — 2 устройства · $9/мес\n• ENTERPRISE — 5 устройств · $29/мес\n• GROUPS — 5 устройств/участник · управление командой · $55/мес\n\nРаботает на iOS, Android, Windows, macOS, Linux.\n\nПосле покупки подписка активируется автоматически.",
-        en: "🔐 DarkShare VPN is available on PRO / ENTERPRISE / GROUPS\n\nAll plans: 20+ countries · Trojan Reality · zero logs\n\n• PRO — 2 devices · $9/mo\n• ENTERPRISE — 5 devices · $29/mo\n• GROUPS — 5 devices/member · team management · $55/mo\n\nWorks on iOS, Android, Windows, macOS, Linux.\n\nSubscription activates automatically after purchase.",
-        es: "🔐 DarkShare VPN disponible en PRO / ENTERPRISE / GROUPS\n\nTodos los planes: 20+ países · Trojan Reality · cero logs\n\n• PRO — 2 dispositivos · $9/mes\n• ENTERPRISE — 5 dispositivos · $29/mes\n• GROUPS — 5 dispositivos/miembro · gestión de equipo · $55/mes\n\nFunciona en iOS, Android, Windows, macOS, Linux.\n\nLa suscripción se activa automáticamente.",
-        de: "🔐 DarkShare VPN in PRO / ENTERPRISE / GROUPS verfügbar\n\nAlle Pläne: 20+ Länder · Trojan Reality · keine Logs\n\n• PRO — 2 Geräte · $9/Mo\n• ENTERPRISE — 5 Geräte · $29/Mo\n• GROUPS — 5 Geräte/Mitglied · Team-Verwaltung · $55/Mo\n\nLäuft auf iOS, Android, Windows, macOS, Linux.\n\nAbo wird nach Kauf automatisch aktiviert.",
+        uk: `🔐 DarkShare VPN доступний на тарифах PRO / ENTERPRISE / GROUPS\n\nУсі тарифи: 20+ країн · Trojan Reality · нуль логів\n\n• PRO — 2 пристрої · ${monthlyPlanUsd("PRO")}/міс\n• ENTERPRISE — 5 пристроїв · ${monthlyPlanUsd("ENTERPRISE")}/міс\n• GROUPS — 5 пристроїв/учасник · керування командою · ${monthlyPlanUsd("GROUPS")}/міс\n\nПрацює на iOS, Android, Windows, macOS, Linux.\n\nПісля покупки підписка активується автоматично.`,
+        ru: `🔐 DarkShare VPN доступен на тарифах PRO / ENTERPRISE / GROUPS\n\nВсе тарифы: 20+ стран · Trojan Reality · ноль логов\n\n• PRO — 2 устройства · ${monthlyPlanUsd("PRO")}/мес\n• ENTERPRISE — 5 устройств · ${monthlyPlanUsd("ENTERPRISE")}/мес\n• GROUPS — 5 устройств/участник · управление командой · ${monthlyPlanUsd("GROUPS")}/мес\n\nРаботает на iOS, Android, Windows, macOS, Linux.\n\nПосле покупки подписка активируется автоматически.`,
+        en: `🔐 DarkShare VPN is available on PRO / ENTERPRISE / GROUPS\n\nAll plans: 20+ countries · Trojan Reality · zero logs\n\n• PRO — 2 devices · ${monthlyPlanUsd("PRO")}/mo\n• ENTERPRISE — 5 devices · ${monthlyPlanUsd("ENTERPRISE")}/mo\n• GROUPS — 5 devices/member · team management · ${monthlyPlanUsd("GROUPS")}/mo\n\nWorks on iOS, Android, Windows, macOS, Linux.\n\nSubscription activates automatically after purchase.`,
+        es: `🔐 DarkShare VPN disponible en PRO / ENTERPRISE / GROUPS\n\nTodos los planes: 20+ países · Trojan Reality · cero logs\n\n• PRO — 2 dispositivos · ${monthlyPlanUsd("PRO")}/mes\n• ENTERPRISE — 5 dispositivos · ${monthlyPlanUsd("ENTERPRISE")}/mes\n• GROUPS — 5 dispositivos/miembro · gestión de equipo · ${monthlyPlanUsd("GROUPS")}/mes\n\nFunciona en iOS, Android, Windows, macOS, Linux.\n\nLa suscripción se activa automáticamente.`,
+        de: `🔐 DarkShare VPN in PRO / ENTERPRISE / GROUPS verfügbar\n\nAlle Pläne: 20+ Länder · Trojan Reality · keine Logs\n\n• PRO — 2 Geräte · ${monthlyPlanUsd("PRO")}/Mo\n• ENTERPRISE — 5 Geräte · ${monthlyPlanUsd("ENTERPRISE")}/Mo\n• GROUPS — 5 Geräte/Mitglied · Team-Verwaltung · ${monthlyPlanUsd("GROUPS")}/Mo\n\nLäuft auf iOS, Android, Windows, macOS, Linux.\n\nAbo wird nach Kauf automatisch aktiviert.`,
       },
       hasSubscription: {
         uk: "✅ Підписка активна",
@@ -3919,9 +3901,9 @@ ${faqText}`;
         rows.push([cb(p({ uk: "👥 Запросити друзів (+1 день)", ru: "👥 Пригласить друзей (+1 день)", es: "👥 Invitar amigos (+1 día)", de: "👥 Freunde einladen (+1 Tag)", en: "👥 Invite friends (+1 day)" }), "referrals", "primary")]);
       }
       const buyInBot = p({ uk: "в боті", ru: "в боте", es: "en el bot", de: "im Bot", en: "in bot" });
-      rows.push([cb(`💎 PRO · $10 · ${buyInBot}`, "bot_pay_tier_PRO", "success", E.star)]);
-      rows.push([cb(`🏢 ENTERPRISE · $35 · ${buyInBot}`, "bot_pay_tier_ENTERPRISE", "success", E.crown)]);
-      rows.push([cb(`👥 GROUPS · $55 · ${buyInBot}`, "bot_pay_tier_GROUPS", "success", E.money)]);
+      rows.push([cb(`💎 PRO · ${monthlyPlanUsd("PRO")} · ${buyInBot}`, "bot_pay_tier_PRO", "success", E.star)]);
+      rows.push([cb(`🏢 ENTERPRISE · ${monthlyPlanUsd("ENTERPRISE")} · ${buyInBot}`, "bot_pay_tier_ENTERPRISE", "success", E.crown)]);
+      rows.push([cb(`👥 GROUPS · ${monthlyPlanUsd("GROUPS")} · ${buyInBot}`, "bot_pay_tier_GROUPS", "success", E.money)]);
       rows.push([urlS(p({ uk: "🌐 Оплатити на сайті", ru: "🌐 Оплатить на сайте", es: "🌐 Pagar en el sitio", de: "🌐 Auf der Website bezahlen", en: "🌐 Pay on website" }), `${webUrl}/pricing?src=bot_vpn`, "primary", E.globe)]);
       rows.push([cb(vpnT(lang, "back"), "back_to_dashboard", "danger", E.back)]);
       const kb = Markup.inlineKeyboard(rows);
@@ -5796,9 +5778,9 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Поділись посиланням �
       `├ 👑 ENTERPRISE: ${lang === "uk" ? "безлім" : lang === "ru" ? "безлим" : "unlimited"}\n` +
       `└ 👥 GROUPS: ${lang === "uk" ? "безлім" : lang === "ru" ? "безлим" : "unlimited"}\n\n` +
       `💳 *${lang === "uk" ? "Ціни" : lang === "ru" ? "Цены" : "Prices"}*\n` +
-      `├ PRO: $10/m (410 UAH)\n` +
-      `├ ENTERPRISE: $35/m (1435 UAH)\n` +
-      `└ GROUPS: $55/m (2255 UAH)\n\n` +
+      `├ PRO: ${monthlyPlanUsd("PRO")}/m (410 UAH)\n` +
+      `├ ENTERPRISE: ${monthlyPlanUsd("ENTERPRISE")}/m (1435 UAH)\n` +
+      `└ GROUPS: ${monthlyPlanUsd("GROUPS")}/m (2255 UAH)\n\n` +
       `👥 *${lang === "uk" ? "Розподіл тарифів" : lang === "ru" ? "Распределение тарифов" : "Tier Distribution"}*\n` +
       `├ FREE: ${stats.totalUsers - proUsers - enterpriseUsers - groupsUsers}\n` +
       `├ PRO: ${proUsers}\n` +
@@ -7014,7 +6996,7 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Поділись посиланням �
         authLine2: "Ключ створюється у веб-кабінеті.",
         endpoints: "Основні ендпоінти",
         example: "Приклад",
-        tiers: "Доступ: PRO ($9/міс) · ENTERPRISE ($30/міс) · GROUPS ($45/міс).",
+        tiers: `Доступ: PRO (${monthlyPlanUsd("PRO")}/міс) · ENTERPRISE (${monthlyPlanUsd("ENTERPRISE")}/міс) · GROUPS (${monthlyPlanUsd("GROUPS")}/міс).`,
         webBtn: "🌐 Відкрити сайт",
         docsBtn: "📄 Повна документація",
         keyBtn: "🔑 Отримати API-ключ",
@@ -7028,7 +7010,7 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Поділись посиланням �
         authLine2: "Ключ создаётся в веб-кабинете.",
         endpoints: "Основные эндпоинты",
         example: "Пример",
-        tiers: "Доступ: PRO ($9/мес) · ENTERPRISE ($30/мес) · GROUPS ($45/мес).",
+        tiers: `Доступ: PRO (${monthlyPlanUsd("PRO")}/мес) · ENTERPRISE (${monthlyPlanUsd("ENTERPRISE")}/мес) · GROUPS (${monthlyPlanUsd("GROUPS")}/мес).`,
         webBtn: "🌐 Открыть сайт",
         docsBtn: "📄 Полная документация",
         keyBtn: "🔑 Получить API-ключ",
@@ -7042,7 +7024,7 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Поділись посиланням �
         authLine2: "La clave se crea en el panel web.",
         endpoints: "Endpoints principales",
         example: "Ejemplo",
-        tiers: "Acceso: PRO ($9/mes) · ENTERPRISE ($30/mes) · GROUPS ($45/mes).",
+        tiers: `Acceso: PRO (${monthlyPlanUsd("PRO")}/mes) · ENTERPRISE (${monthlyPlanUsd("ENTERPRISE")}/mes) · GROUPS (${monthlyPlanUsd("GROUPS")}/mes).`,
         webBtn: "🌐 Abrir sitio",
         docsBtn: "📄 Documentación completa",
         keyBtn: "🔑 Obtener clave API",
@@ -7056,7 +7038,7 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Поділись посиланням �
         authLine2: "Schlüssel wird im Web-Konto erstellt.",
         endpoints: "Hauptendpunkte",
         example: "Beispiel",
-        tiers: "Zugang: PRO ($9/Mo) · ENTERPRISE ($30/Mo) · GROUPS ($45/Mo).",
+        tiers: `Zugang: PRO (${monthlyPlanUsd("PRO")}/Mo) · ENTERPRISE (${monthlyPlanUsd("ENTERPRISE")}/Mo) · GROUPS (${monthlyPlanUsd("GROUPS")}/Mo).`,
         webBtn: "🌐 Website öffnen",
         docsBtn: "📄 Vollständige Doku",
         keyBtn: "🔑 API-Schlüssel holen",
@@ -7070,7 +7052,7 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Поділись посиланням �
         authLine2: "Key is generated in your web account.",
         endpoints: "Core endpoints",
         example: "Example",
-        tiers: "Access: PRO ($9/mo) · ENTERPRISE ($30/mo) · GROUPS ($45/mo).",
+        tiers: `Access: PRO (${monthlyPlanUsd("PRO")}/mo) · ENTERPRISE (${monthlyPlanUsd("ENTERPRISE")}/mo) · GROUPS (${monthlyPlanUsd("GROUPS")}/mo).`,
         webBtn: "🌐 Open website",
         docsBtn: "📄 Full docs",
         keyBtn: "🔑 Get API key",
@@ -7494,9 +7476,9 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Поділись посиланням �
 └ 💳 \`card\` — BIN карток
 
 ⭐ *Тарифи:*
-├ 🆓 FREE — 3 пробні перевірки
-├ ⭐ PRO — 50 перевірок/день ($10/міс)
-└ 👑 ENTERPRISE — безлімітно ($35/міс)
+├ 🆓 FREE — ${PLAN_DAILY_CHECKS.FREE} перевірка/день + ${SIGNUP_BONUS_CHECKS} бонусних при реєстрації
+├ ⭐ PRO — 50 перевірок/день (${monthlyPlanUsd("PRO")}/міс)
+└ 👑 ENTERPRISE — безлімітно (${monthlyPlanUsd("ENTERPRISE")}/міс)
 
 💡 *Поради:*
 ├ Перевіряй перед переказом крипти
@@ -7534,9 +7516,9 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Поділись посиланням �
 └ 💳 \`card\` — BIN карт
 
 ⭐ *Тарифы:*
-├ 🆓 FREE — 3 пробные проверки
-├ ⭐ PRO — 50 проверок/день ($10/мес)
-└ 👑 ENTERPRISE — безлимитно ($35/мес)` :
+├ 🆓 FREE — ${PLAN_DAILY_CHECKS.FREE} проверка/день + ${SIGNUP_BONUS_CHECKS} бонусных при регистрации
+├ ⭐ PRO — 50 проверок/день (${monthlyPlanUsd("PRO")}/мес)
+└ 👑 ENTERPRISE — безлимитно (${monthlyPlanUsd("ENTERPRISE")}/мес)` :
 `📖 *DARKSHARE GUIDE*
 ━━━━━━━━━━━━━━━━━━━━
 
@@ -7568,9 +7550,9 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Поділись посиланням �
 └ 💳 \`card\` — card BINs
 
 ⭐ *Plans:*
-├ 🆓 FREE — 3 free trial checks
-├ ⭐ PRO — 50 checks/day ($10/mo)
-└ 👑 ENTERPRISE — unlimited ($35/mo)`;
+├ 🆓 FREE — ${PLAN_DAILY_CHECKS.FREE} check/day + ${SIGNUP_BONUS_CHECKS} signup bonus
+├ ⭐ PRO — 50 checks/day (${monthlyPlanUsd("PRO")}/mo)
+└ 👑 ENTERPRISE — unlimited (${monthlyPlanUsd("ENTERPRISE")}/mo)`;
 
     const guideButtons: any[][] = [];
     const guideTgUrl = telegraphUrls[lang] || telegraphUrls["en"] || "";

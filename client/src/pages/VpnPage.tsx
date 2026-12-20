@@ -1,3 +1,4 @@
+import { monthlyPlanUsd } from "@shared/planCatalog";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import {
@@ -483,7 +484,7 @@ function UpgradePanel() {
         <PlanCard
           name="PRO VPN"
           tier="PRO"
-          price="$9"
+          price={monthlyPlanUsd("PRO")}
           period="/mo"
           devices={2}
           features={["2 devices", "Multiple locations", "Standard speed", "Auto-activation", "Web + Telegram"]}
@@ -491,7 +492,7 @@ function UpgradePanel() {
         <PlanCard
           name="ENTERPRISE VPN"
           tier="ENTERPRISE"
-          price="$29"
+          price={monthlyPlanUsd("ENTERPRISE")}
           period="/mo"
           devices={5}
           features={["5 devices", "All locations", "Maximum speed", "Priority servers", "Auto-activation"]}
@@ -500,7 +501,7 @@ function UpgradePanel() {
         <PlanCard
           name="GROUPS VPN"
           tier="GROUPS"
-          price="$55"
+          price={monthlyPlanUsd("GROUPS")}
           period="/mo"
           devices={5}
           features={["5 devices", "All locations", "Team management", "Priority support", "Shared billing"]}
@@ -720,7 +721,7 @@ function PublicVpnLanding() {
             <PlanCard
               name="PRO VPN"
               tier="PRO"
-              price="$9"
+              price={monthlyPlanUsd("PRO")}
               period="/mo"
               devices={2}
               features={["2 devices", "Multiple locations", "Standard speed", "Auto-activation"]}
@@ -728,7 +729,7 @@ function PublicVpnLanding() {
             <PlanCard
               name="ENTERPRISE VPN"
               tier="ENTERPRISE"
-              price="$29"
+              price={monthlyPlanUsd("ENTERPRISE")}
               period="/mo"
               devices={5}
               features={["5 devices", "All locations", "Max speed", "Priority servers"]}

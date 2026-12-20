@@ -1,3 +1,4 @@
+import { CRYPTO_PLAN_PRICES_USD, PLAN_DAILY_CHECKS, monthlyPlanUsd } from "@shared/planCatalog";
 export interface PageSeo {
   title: string;
   description: string;
@@ -18,9 +19,9 @@ const productSchema = {
   image: `${ORIGIN}/og-image.png`,
   offers: [
     { "@type": "Offer", name: "FREE", price: "0", priceCurrency: "USD", url: `${ORIGIN}/pricing`, availability: "https://schema.org/InStock" },
-    { "@type": "Offer", name: "PRO", price: "9", priceCurrency: "USD", url: `${ORIGIN}/pricing`, availability: "https://schema.org/InStock" },
-    { "@type": "Offer", name: "ENTERPRISE", price: "30", priceCurrency: "USD", url: `${ORIGIN}/pricing`, availability: "https://schema.org/InStock" },
-    { "@type": "Offer", name: "GROUPS", price: "45", priceCurrency: "USD", url: `${ORIGIN}/pricing`, availability: "https://schema.org/InStock" },
+    { "@type": "Offer", name: "PRO", price: String(CRYPTO_PLAN_PRICES_USD.PRO.monthly), priceCurrency: "USD", url: `${ORIGIN}/pricing`, availability: "https://schema.org/InStock" },
+    { "@type": "Offer", name: "ENTERPRISE", price: String(CRYPTO_PLAN_PRICES_USD.ENTERPRISE.monthly), priceCurrency: "USD", url: `${ORIGIN}/pricing`, availability: "https://schema.org/InStock" },
+    { "@type": "Offer", name: "GROUPS", price: String(CRYPTO_PLAN_PRICES_USD.GROUPS.monthly), priceCurrency: "USD", url: `${ORIGIN}/pricing`, availability: "https://schema.org/InStock" },
   ],
 };
 
@@ -48,9 +49,9 @@ const vpnSchema = {
   image: `${ORIGIN}/og-image.png`,
   category: "VPN service",
   offers: [
-    { "@type": "Offer", name: "PRO — 2 devices · 20+ countries", price: "9", priceCurrency: "USD", url: `${ORIGIN}/pricing?plan=PRO`, availability: "https://schema.org/InStock" },
-    { "@type": "Offer", name: "ENTERPRISE — 5 devices · 20+ countries", price: "30", priceCurrency: "USD", url: `${ORIGIN}/pricing?plan=ENTERPRISE`, availability: "https://schema.org/InStock" },
-    { "@type": "Offer", name: "GROUPS — 5 devices/member · 20+ countries · team management", price: "45", priceCurrency: "USD", url: `${ORIGIN}/pricing?plan=GROUPS`, availability: "https://schema.org/InStock" },
+    { "@type": "Offer", name: "PRO — 2 devices · 20+ countries", price: String(CRYPTO_PLAN_PRICES_USD.PRO.monthly), priceCurrency: "USD", url: `${ORIGIN}/pricing?plan=PRO`, availability: "https://schema.org/InStock" },
+    { "@type": "Offer", name: "ENTERPRISE — 5 devices · 20+ countries", price: String(CRYPTO_PLAN_PRICES_USD.ENTERPRISE.monthly), priceCurrency: "USD", url: `${ORIGIN}/pricing?plan=ENTERPRISE`, availability: "https://schema.org/InStock" },
+    { "@type": "Offer", name: "GROUPS — 5 devices/member · 20+ countries · team management", price: String(CRYPTO_PLAN_PRICES_USD.GROUPS.monthly), priceCurrency: "USD", url: `${ORIGIN}/pricing?plan=GROUPS`, availability: "https://schema.org/InStock" },
   ],
 };
 
@@ -100,7 +101,7 @@ const homepageFaqSchema = {
     {
       "@type": "Question",
       name: "Is DARKSHARE free?",
-      acceptedAnswer: { "@type": "Answer", text: "Yes. DARKSHARE has a free tier with daily OSINT scans. Paid tiers (PRO $9, ENTERPRISE $30, GROUPS $45) unlock unlimited scans, real-time monitoring, AI threat profiles, branded PDF reports, full API access and the built-in VPN." },
+      acceptedAnswer: { "@type": "Answer", text: `Yes. DARKSHARE has a free tier with daily OSINT scans. Paid tiers (PRO ${monthlyPlanUsd("PRO")}, ENTERPRISE ${monthlyPlanUsd("ENTERPRISE")}, GROUPS ${monthlyPlanUsd("GROUPS")}) include monitoring, AI threat profiles, PDF reports, API access and VPN. PRO includes ${PLAN_DAILY_CHECKS.PRO} checks per day; ENTERPRISE and GROUPS have no daily check limit.` },
     },
     {
       "@type": "Question",
@@ -155,7 +156,7 @@ export const SEO_CONFIG: Record<string, PageSeo> = {
   },
   "/vpn": {
     title: "DarkShare VPN — Trojan Reality, 20+ countries, zero logs",
-    description: "Modern VPN built into your DarkShare plan. Trojan Reality protocol bypasses DPI and censorship. Zero logs, 20+ global server locations, works on iOS, Android, Windows, macOS, Linux. PRO from $9/mo.",
+    description: `Modern VPN built into your DarkShare plan. Trojan Reality protocol bypasses DPI and censorship. Zero logs, 20+ global server locations, works on iOS, Android, Windows, macOS, Linux. PRO from ${monthlyPlanUsd("PRO")}/mo.`,
     keywords: "DarkShare VPN, Trojan Reality VPN, zero logs VPN, DPI bypass VPN, censorship bypass, V2Ray subscription, Happ, Shadowrocket, v2rayNG, Nekobox, Clash Verge",
     type: "product",
     jsonLd: [vpnSchema, vpnFaqSchema],
@@ -187,8 +188,8 @@ export const SEO_CONFIG: Record<string, PageSeo> = {
     noindex: true,
   },
   "/pricing": {
-    title: "Pricing — Free, PRO $9, Enterprise $30, Groups $45",
-    description: "Transparent pricing for OSINT scanning. FREE forever tier, PRO at $9/mo, Enterprise at $30/mo with white-label, Groups at $45/mo with multi-seat. Cancel anytime.",
+    title: `Pricing — Free, PRO ${monthlyPlanUsd("PRO")}, Enterprise ${monthlyPlanUsd("ENTERPRISE")}, Groups ${monthlyPlanUsd("GROUPS")}`,
+    description: `Transparent pricing for OSINT scanning. FREE forever tier, PRO at ${monthlyPlanUsd("PRO")}/mo, Enterprise at ${monthlyPlanUsd("ENTERPRISE")}/mo with white-label, Groups at ${monthlyPlanUsd("GROUPS")}/mo with multi-seat. Cancel anytime.`,
     keywords: "OSINT pricing, threat intelligence pricing, DARKSHARE plans, security platform pricing",
     type: "product",
     jsonLd: productSchema,
