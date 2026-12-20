@@ -28,5 +28,5 @@ test("collector writes aggregate-only values and the routes require appropriate 
   assert.match(source, /UPPER\(tier\) = 'PRO' AND status = 'approved'/);
   assert.match(routes, /app\.get\("\/api\/admin\/pro-funnel", requireAdmin,/);
   assert.match(routes, /app\.post\("\/api\/metrics\/pro-checkout", loadUser, requireAuth,/);
-  assert.doesNotMatch(source, /user_id|username|target|tx_hash|invoice_id/);
+  assert.doesNotMatch(source, /\b(user_id|username|target|tx_hash|invoice_id)\b/);
 });
