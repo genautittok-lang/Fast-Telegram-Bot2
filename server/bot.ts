@@ -1,3 +1,4 @@
+import { PRO_REPORT_DEMO_PATH, proReportPreview } from "../shared/proReportPreview";
 import { checkToCheckoutCopy, shouldOfferPro } from "../shared/checkToCheckout";
 import { BOT_CHECKOUT_COPY, BOT_PAID_PLANS, botCheckoutPlan } from "./botCheckoutView";
 import type { PaidPlan } from "../shared/planCatalog";
@@ -2361,7 +2362,7 @@ ${pe("link")} ${escHtml(checkResult.sources.slice(0, 3).join(" · "))}`;
     const offerPro = shouldOfferPro(user?.tier);
     const hookLine = offerPro ? `\n\n${escHtml(flow.pro)}` : "";
     const upgradeRow = offerPro
-      ? [[cb(flow.buy, "bot_pay_tier_PRO", "success", E.star)]]
+      ? [[cb(flow.buy, "bot_pay_tier_PRO", "success", E.star)], [Markup.button.url(proReportPreview(lang).link, `https://www.darkshare.store${PRO_REPORT_DEMO_PATH}`)]]
       : [];
 
     await ctx.reply(result + hookLine, {
@@ -6462,7 +6463,7 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Поділись посиланням �
       await ctx.reply(offerPro ? `${result}\n\n${flow.pro}` : result, {
         parse_mode: "Markdown",
         ...Markup.inlineKeyboard([
-          ...(offerPro ? [[cb(flow.buy, "bot_pay_tier_PRO", "success", E.star)]] : []),
+          ...(offerPro ? [[cb(flow.buy, "bot_pay_tier_PRO", "success", E.star)], [Markup.button.url(proReportPreview(lang).link, `https://www.darkshare.store${PRO_REPORT_DEMO_PATH}`)]] : []),
           [
             cb(t(lang, "buttons.pdf"), `gen_pdf_${checkType}_${target}`, "primary", E.doc),
             cb(t(lang, "buttons.monitoring"), `add_monitor_${checkType}_${target}`, "primary", E.eye)

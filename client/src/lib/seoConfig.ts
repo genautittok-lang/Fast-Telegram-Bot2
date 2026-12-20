@@ -1,3 +1,4 @@
+import { PRO_REPORT_DEMO_PATH } from "@shared/proReportPreview";
 import { CRYPTO_PLAN_PRICES_USD, PLAN_DAILY_CHECKS, monthlyPlanUsd } from "@shared/planCatalog";
 export interface PageSeo {
   title: string;
@@ -187,6 +188,7 @@ export const SEO_CONFIG: Record<string, PageSeo> = {
     description: "DARKSHARE administration panel.",
     noindex: true,
   },
+  [PRO_REPORT_DEMO_PATH]: { title: "Sample PRO Report", description: "An illustrative DarkShare report with fictional data.", noindex: true },
   "/pricing": {
     title: `Pricing — Free, PRO ${monthlyPlanUsd("PRO")}, Enterprise ${monthlyPlanUsd("ENTERPRISE")}, Groups ${monthlyPlanUsd("GROUPS")}`,
     description: `Transparent pricing for OSINT scanning. FREE forever tier, PRO at ${monthlyPlanUsd("PRO")}/mo, Enterprise at ${monthlyPlanUsd("ENTERPRISE")}/mo with white-label, Groups at ${monthlyPlanUsd("GROUPS")}/mo with multi-seat. Cancel anytime.`,

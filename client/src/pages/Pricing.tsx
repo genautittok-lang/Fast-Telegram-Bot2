@@ -1,9 +1,10 @@
+import { PRO_REPORT_DEMO_PATH, proReportPreview } from "@shared/proReportPreview";
 import { rememberCheckout } from "@/lib/checkoutIntent";
 import { planMarketing } from "@shared/planMarketing";
 import { CRYPTO_PLAN_PRICES_USD, PLAN_DAILY_CHECKS, TELEGRAM_PLAN_PRICES_STARS, monthlyPlanUsd, discountedUsd } from "@shared/planCatalog";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Seo } from "@/components/Seo";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -479,6 +480,9 @@ function PricingContent() {
             >
               {planMarketing(lang).choose} PRO
             </Button>
+            <Link href={PRO_REPORT_DEMO_PATH} className="mx-auto mt-3 inline-flex p-1 text-xs font-medium text-cyan-200 underline underline-offset-4 hover:text-white" data-testid="link-demo-report-from-pricing">
+              {proReportPreview(lang).link}
+            </Link>
             <div className="mt-3 space-y-1.5" data-testid="pro-trust-block">
               <div className="flex items-center gap-1.5 text-[11px] text-cyan-300/90">
                 <Check className="w-3 h-3 shrink-0" />
