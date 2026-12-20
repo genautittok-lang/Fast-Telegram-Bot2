@@ -1,3 +1,5 @@
+import { findCryptoCheckout, openCryptoCheckout } from "./cryptoCheckout";
+import type { PaidPlan } from "../shared/planCatalog";
 import { countProStep, readProFunnel } from "./proFunnel";
 import { ANONYMOUS_DAILY_CHECKS, CRYPTO_PLAN_PRICES_USD, PLAN_DAILY_CHECKS, SINGLE_AUDIT_CHECKS as SINGLE_AUDIT_CREDITS, SINGLE_AUDIT_USD, discountedUsd } from "../shared/planCatalog";
 import express from "express";
@@ -2189,21 +2191,52 @@ ${urlEntries}
 
   const CRYPTO_PAY_USD_PRICES: Record<string, Record<string, number>> = CRYPTO_PLAN_PRICES_USD;
 
-  app.post("/api/payments/cryptopay/create", loadUser, requireAuth, async (req, res) => {
-    const authReq = req as AuthenticatedRequest;
-    const { tier, period, promoCode } = req.body;
+  app.get("/api/payments/cryptopay/resume", loadUser, requireAuth, async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const { user } = req as AuthenticatedRequest;
+    const { tier, period } = req.query;
+    if (typeof tier !== "string" || !["PRO", "ENTERPRISE", "GROUPS"].includes(tier) ||
+        (period !== "monthly" && period !== "yearly")) return res.sendStatus(400);
+    if (!CRYPTO_PAY_TOKEN || !pool) return res.json({ status: "unavailable" });
+    if (rateLimit(`crypto-resume:${user!.id}`, 15, 60_000)) return res.sendStatus(429);
+    try {
+      const current = await findCryptoCheckout(pool, CRYPTO_PAY_TOKEN, { userId: user!.id, tier: tier as PaidPlan, period });
+      return res.json({ status: current.status });
+    } catch { return res.sendStatus(503); }
+  });
 
-    if (!tier || !["PRO", "ENTERPRISE", "GROUPS"].includes(tier.toUpperCase())) {
+  app.post("/api/payments/cryptopay/create", loadUser, requireAuth, async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const authReq = req as AuthenticatedRequest;
+    const { tier, period, promoCode, resumeOnly } = req.body ?? {};
+
+    if (typeof tier !== "string" || !["PRO", "ENTERPRISE", "GROUPS"].includes(tier.toUpperCase())) {
       return res.status(400).json({ error: "Invalid tier" });
     }
-    if (!period || !["monthly", "yearly"].includes(period)) {
+    if (period !== "monthly" && period !== "yearly") {
       return res.status(400).json({ error: "Invalid period" });
     }
     if (!CRYPTO_PAY_TOKEN) {
       return res.status(503).json({ error: "Crypto Pay is not configured" });
     }
 
-    const normalizedTier = tier.toUpperCase();
+    if (promoCode !== undefined && (typeof promoCode !== "string" || promoCode.length > 128 || resumeOnly === true)) {
+      return res.status(400).json({ error: "Invalid promo code" });
+    }
+    const normalizedTier = tier.toUpperCase() as PaidPlan;
+    if (!promoCode && pool) {
+      if (rateLimit(`crypto-open:${authReq.user!.id}`, 12, 60_000)) return res.sendStatus(429);
+      try {
+        const result = await openCryptoCheckout(pool, CRYPTO_PAY_TOKEN,
+          { userId: authReq.user!.id, tier: normalizedTier, period }, resumeOnly === true);
+        if (result.status !== "active") return res.status(409).json(result);
+        if (normalizedTier === "PRO" && !result.reused) countProStep("web_pro_invoice");
+        return res.json(result);
+      } catch {
+        return res.status(503).json({ status: "busy" });
+      }
+    }
+    if (resumeOnly === true) return res.status(409).json({ status: "unavailable" });
     let amount = CRYPTO_PAY_USD_PRICES[normalizedTier]?.[period] || 10;
 
     let promoValid = false;
