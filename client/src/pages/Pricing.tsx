@@ -1,3 +1,4 @@
+import { planMarketing } from "@shared/planMarketing";
 import { CRYPTO_PLAN_PRICES_USD, PLAN_DAILY_CHECKS, TELEGRAM_PLAN_PRICES_STARS, monthlyPlanUsd, discountedUsd } from "@shared/planCatalog";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -313,14 +314,10 @@ function PricingContent() {
             {lang === "uk" ? "Тарифні плани" : lang === "ru" ? "Тарифные планы" : lang === "es" ? "Planes" : lang === "de" ? "Preispläne" : "Pricing Plans"}
           </Badge>
           <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold text-white tracking-tight mb-6 leading-[1.05]" data-testid="text-pricing-title">
-            {lang === "uk" ? "Прості тарифи." : lang === "ru" ? "Простые тарифы." : lang === "es" ? "Precios simples." : lang === "de" ? "Klare Tarife." : "Simple pricing."}
-            <br/>
-            <span className="text-zinc-500">
-              {lang === "uk" ? "Без прихованих платежів." : lang === "ru" ? "Без скрытых платежей." : lang === "es" ? "Sin cargos ocultos." : lang === "de" ? "Keine versteckten Kosten." : "No hidden fees."}
-            </span>
+            {planMarketing(lang).title}
           </h1>
           <p className="text-base sm:text-lg text-zinc-400 max-w-2xl mx-auto mb-8">
-            {t('pricing.subtitle')}
+            {planMarketing(lang).intro}
           </p>
         </motion.div>
 
@@ -438,7 +435,7 @@ function PricingContent() {
 
             <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-gradient-to-r from-cyan-400 to-cyan-500 text-zinc-950 text-[11px] font-extrabold px-4 py-1.5 rounded-full uppercase tracking-wider whitespace-nowrap shadow-[0_0_20px_rgba(6,182,212,0.6)] flex items-center gap-1.5">
               <Zap className="w-3 h-3" />
-              {t('pricing.popular') || "Most Popular"}
+              {planMarketing(lang).proBadge}
             </div>
             <div className="relative mb-5 mt-2">
               <div className="flex items-center gap-2 mb-1.5">
@@ -447,22 +444,14 @@ function PricingContent() {
                   + VPN
                 </span>
               </div>
-              <p className="text-xs text-zinc-400">{t('pricing.forProfessionals')}</p>
-              <div className="mt-2 inline-flex items-center gap-1.5">
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-orange-500" />
-                </span>
-                <span className="text-[10px] text-orange-400 font-medium">
-                  {lang === "uk" ? "Лише 12 місць залишилось" : lang === "ru" ? "Только 12 мест осталось" : lang === "es" ? "Solo quedan 12 lugares" : lang === "de" ? "Nur noch 12 Plätze" : "Only 12 spots left"}
-                </span>
-              </div>
+              <p className="text-sm leading-snug text-cyan-100/80">{planMarketing(lang).PRO}</p>
             </div>
             <div className="mb-6">
               <div className="flex items-baseline gap-1">
                 <span className="text-4xl font-bold text-white tracking-tight">${getPrice("PRO")}</span>
                 <span className="text-zinc-500 text-sm ml-1">{isYearly ? t('pricing.perYear') : t('pricing.perMonth')}</span>
               </div>
+              <p className="mt-1 text-[11px] text-zinc-400">USD via Crypto Pay · {TELEGRAM_PLAN_PRICES_STARS.PRO[isYearly ? "yearly" : "monthly"]} Stars</p>
               {isYearly && (
                 <div className="mt-1.5 flex items-center gap-2">
                   <span className="text-xs text-zinc-500 line-through">$120</span>
@@ -483,7 +472,7 @@ function PricingContent() {
               onClick={() => handlePayment("PRO")}
               data-testid="button-pro-plan"
             >
-              {t('pricing.subscribe') || "Subscribe"} — ${getPrice("PRO")}
+              {planMarketing(lang).choose} PRO
             </Button>
             <div className="mt-3 space-y-1.5" data-testid="pro-trust-block">
               <div className="flex items-center gap-1.5 text-[11px] text-cyan-300/90">
@@ -506,13 +495,6 @@ function PricingContent() {
                    "Cancel anytime • no hidden fees"}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-orange-400/90">
-                <span className="font-bold">DARKNEU</span>
-                <span className="text-zinc-400">→</span>
-                <span className="text-white font-semibold">${(getPrice("PRO") * 0.5).toFixed(0)}</span>
-                <span className="text-zinc-500">{isYearly ? t('pricing.perYear') : t('pricing.perMonth')}</span>
-                <span className="text-zinc-500 line-through">${getPrice("PRO")}</span>
-              </div>
             </div>
           </motion.div>
 
@@ -526,13 +508,14 @@ function PricingContent() {
           >
             <div className="mb-5">
               <h3 className="text-lg font-bold text-white mb-1.5">ENTERPRISE</h3>
-              <p className="text-xs text-zinc-500">{t('pricing.forTeams')}</p>
+              <p className="text-sm leading-snug text-zinc-300">{planMarketing(lang).ENTERPRISE}</p>
             </div>
             <div className="mb-6">
               <div className="flex items-baseline gap-1">
                 <span className="text-4xl font-bold text-white tracking-tight">${getPrice("ENTERPRISE")}</span>
                 <span className="text-zinc-500 text-sm ml-1">{isYearly ? t('pricing.perYear') : t('pricing.perMonth')}</span>
               </div>
+              <p className="mt-1 text-[11px] text-zinc-400">USD via Crypto Pay · {TELEGRAM_PLAN_PRICES_STARS.ENTERPRISE[isYearly ? "yearly" : "monthly"]} Stars</p>
               {isYearly && (
                 <div className="mt-1.5 flex items-center gap-2">
                   <span className="text-xs text-zinc-500 line-through">$420</span>
@@ -554,7 +537,7 @@ function PricingContent() {
               onClick={() => handlePayment("ENTERPRISE")}
               data-testid="button-enterprise-plan"
             >
-              {t('pricing.subscribe') || "Subscribe"} — ${getPrice("ENTERPRISE")}
+              {planMarketing(lang).choose} ENTERPRISE
             </Button>
           </motion.div>
 
@@ -571,13 +554,14 @@ function PricingContent() {
             </div>
             <div className="mb-5">
               <h3 className="text-lg font-bold text-white mb-1.5">GROUPS</h3>
-              <p className="text-xs text-zinc-500">{t('pricing.forGroups')}</p>
+              <p className="text-sm leading-snug text-zinc-300">{planMarketing(lang).GROUPS}</p>
             </div>
             <div className="mb-6">
               <div className="flex items-baseline gap-1">
                 <span className="text-4xl font-bold text-white tracking-tight">${getPrice("GROUPS")}</span>
                 <span className="text-zinc-500 text-sm ml-1">{isYearly ? t('pricing.perYear') : t('pricing.perMonth')}</span>
               </div>
+              <p className="mt-1 text-[11px] text-zinc-400">USD via Crypto Pay · {TELEGRAM_PLAN_PRICES_STARS.GROUPS[isYearly ? "yearly" : "monthly"]} Stars</p>
               {isYearly && (
                 <div className="mt-1.5 flex items-center gap-2">
                   <span className="text-xs text-zinc-500 line-through">$660</span>
@@ -599,7 +583,7 @@ function PricingContent() {
               onClick={() => handlePayment("GROUPS")}
               data-testid="button-groups-plan"
             >
-              {t('pricing.subscribe') || "Subscribe"} — ${getPrice("GROUPS")}
+              {planMarketing(lang).choose} GROUPS
             </Button>
           </motion.div>
         </div>
@@ -725,7 +709,7 @@ function PricingContent() {
                   },
                   {
                     label: lang === "uk" ? "Учасників команди" : lang === "ru" ? "Участников команды" : lang === "es" ? "Miembros del equipo" : lang === "de" ? "Teammitglieder" : "Team members",
-                    values: { FREE: "1", PRO: "1", ENTERPRISE: "5", GROUPS: "25" },
+                    values: { FREE: "1", PRO: "1", ENTERPRISE: "10", GROUPS: "10" },
                   },
                   {
                     label: lang === "uk" ? "Управління ролями" : lang === "ru" ? "Управление ролями" : lang === "es" ? "Gestión de roles" : lang === "de" ? "Rollenverwaltung" : "Role management",

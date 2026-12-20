@@ -1,3 +1,5 @@
+import { BOT_CHECKOUT_COPY, BOT_PAID_PLANS, botCheckoutPlan } from "./botCheckoutView";
+import type { PaidPlan } from "../shared/planCatalog";
 import { CRYPTO_PLAN_PRICES_USD, PLAN_DAILY_CHECKS, SIGNUP_BONUS_CHECKS, TELEGRAM_PLAN_PRICES_STARS, monthlyPlanUsd } from "../shared/planCatalog";
 import { Telegraf, Markup, Context } from "telegraf";
 import { IStorage } from "./storage";
@@ -244,7 +246,7 @@ export async function setupBot(storage: IStorage) {
           { tag: "li", children: ["Everything from Enterprise + up to 10 team members"] },
           { tag: "li", children: ["Team analytics + shared reports + team chat"] },
         ]},
-        { tag: "p", children: ["Payment methods: Crypto (TON -5%, USDT, ETH, BTC), Telegram Stars, promo codes."] },
+        { tag: "p", children: ["In-bot prices are shown in USD for Crypto Pay and in Stars for Telegram. Bot promo codes shown at checkout apply to Stars."] },
 
         { tag: "h3", children: [tl("💡 Поради безпеки", "💡 Советы безопасности", "💡 Security Tips", pl)] },
         { tag: "ul", children: [
@@ -263,7 +265,7 @@ export async function setupBot(storage: IStorage) {
         { tag: "h3", children: [tl("❓ Часті питання", "❓ Частые вопросы", "❓ FAQ", pl)] },
         { tag: "p", children: [{ tag: "b", children: ["How many free checks total?"] }, " — FREE plan: 3 trial checks (lifetime). Earn +5 more via referrals."] },
         { tag: "p", children: [{ tag: "b", children: ["How does inline mode work?"] }, " — In any Telegram chat, type @DarkShare1Bot + check type + value. Result appears as sendable inline message."] },
-        { tag: "p", children: [{ tag: "b", children: ["How to pay?"] }, " — Crypto (TON, USDT, ETH, BTC), Telegram Stars, or promo codes. Available in bot and on website /pricing page."] },
+        { tag: "p", children: [{ tag: "b", children: ["How to pay?"] }, " — Choose Telegram Stars or Crypto Pay when available. For help with payments, use /paysupport."] },
         { tag: "p", children: [{ tag: "b", children: ["Is my data safe?"] }, " — Yes. No raw data stored. Results encrypted. 2FA available. Sessions manageable from Account page."] },
         { tag: "p", children: [{ tag: "b", children: ["What is Bulk mode?"] }, " — Check up to 50 targets at once. Paste a list (one per line) and get a bulk report."] },
         { tag: "p", children: [{ tag: "b", children: ["How does monitoring work?"] }, " — Add targets to monitoring. System auto-checks at chosen intervals (1/6/24h) and notifies via Telegram."] },
@@ -313,10 +315,12 @@ export async function setupBot(storage: IStorage) {
   bot.telegram.setMyCommands([
     { command: "start", description: "Start / Restart bot" },
     { command: "menu", description: "Main dashboard" },
+    { command: "plans", description: "View plans and payment options" },
     { command: "check", description: "Quick check" },
     { command: "stats", description: "Your statistics" },
     { command: "help", description: "Help & commands" },
     { command: "support", description: "Contact support" },
+    { command: "paysupport", description: "Help with a payment" },
   ]).catch(err => console.error("Failed to set commands:", err.message));
 
   bot.telegram.setChatMenuButton({ menuButton: { type: "commands" } })
@@ -400,166 +404,6 @@ export async function setupBot(storage: IStorage) {
       }
     }
     return next();
-  });
-
-  // === MANDATORY partner-channel gate (admin-configurable) ===
-  // Every private-chat interaction (command, message, callback) from a NEW user is
-  // blocked until they're subscribed to ALL configured partner channels. Admins,
-  // and existing users who already passed (partnerChannelSubscribed = true), bypass.
-  // Config lives in ds_admin_settings: `partner_gate_enabled` ("true"/"false") and
-  // `partner_channels` (JSON array of {handle, url, name}). Manage it from the web admin.
-  type GateChannel = { handle: string; url: string; name: string };
-  const LEGACY_GATE_DEFAULT: GateChannel[] = [{ handle: "@Fron_VPN", url: "https://t.me/Fron_VPN", name: "FronVPN" }];
-  // Per-(user, channel) membership cache so we don't hammer the Telegram API.
-  const _gateCache = new Map<string, { ok: boolean; at: number }>();
-  const _GATE_CACHE_MS = 10 * 60 * 1000; // 10 min
-  // Short-lived cache of the gate config itself (the middleware runs on every update).
-  let _gateCfgCache: { enabled: boolean; channels: GateChannel[]; at: number } | null = null;
-  const _GATE_CFG_TTL = 60 * 1000; // 60s
-
-  function normGateHandle(h: any): string {
-    let s = String(h || "").trim();
-    if (!s) return "";
-    if (!s.startsWith("@")) s = "@" + s.replace(/^@+/, "");
-    return s;
-  }
-
-  async function loadGateConfig(): Promise<{ enabled: boolean; channels: GateChannel[] }> {
-    if (_gateCfgCache && Date.now() - _gateCfgCache.at < _GATE_CFG_TTL) return _gateCfgCache;
-    let enabled = true;
-    let channels: GateChannel[] = [];
-    try {
-      const en = await storage.getAdminSetting("partner_gate_enabled");
-      enabled = en == null ? true : en === "true"; // default ON to preserve legacy behavior
-      const raw = await storage.getAdminSetting("partner_channels");
-      if (raw == null) {
-        // Never configured → keep the original @AlorVPN requirement.
-        channels = LEGACY_GATE_DEFAULT.slice();
-      } else {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          channels = parsed
-            .map((c: any) => {
-              const handle = normGateHandle(c?.handle);
-              const bare = handle.replace(/^@/, "");
-              return {
-                handle,
-                url: String(c?.url || (bare ? `https://t.me/${bare}` : "")).trim(),
-                name: String(c?.name || handle).trim() || handle,
-              };
-            })
-            .filter((c: GateChannel) => /^@[A-Za-z0-9_]{4,}$/.test(c.handle) && !!c.url);
-        }
-        // raw === "[]" (admin cleared the list) → channels stays empty → gate is inert.
-      }
-    } catch {
-      // On any error, fall back to legacy default so a config glitch can't open the gate.
-      channels = LEGACY_GATE_DEFAULT.slice();
-    }
-    _gateCfgCache = { enabled, channels, at: Date.now() };
-    return _gateCfgCache;
-  }
-
-  async function checkChannelSub(ctx: any, channel: GateChannel, tgId: string): Promise<boolean> {
-    const key = `${tgId}:${channel.handle}`;
-    const cached = _gateCache.get(key);
-    if (cached && Date.now() - cached.at < _GATE_CACHE_MS) return cached.ok;
-    try {
-      const member = await ctx.telegram.getChatMember(channel.handle, Number(tgId));
-      const ok = ["creator", "administrator", "member"].includes(member?.status);
-      _gateCache.set(key, { ok, at: Date.now() });
-      return ok;
-    } catch {
-      // Bot not in this channel → fail-open for THIS channel (don't lock users out on misconfig).
-      _gateCache.set(key, { ok: true, at: Date.now() });
-      return true;
-    }
-  }
-
-  async function checkAllSubs(ctx: any, channels: GateChannel[], tgId: string): Promise<boolean> {
-    for (const ch of channels) {
-      if (!(await checkChannelSub(ctx, ch, tgId))) return false;
-    }
-    return true;
-  }
-
-  function gateText(lang: string, channels: GateChannel[]): string {
-    // Channel name/url are admin-supplied — escape them so a stray < or " can't break
-    // HTML parse_mode and make ctx.reply throw for every gated user.
-    const list = channels.map((c) => `👉 <a href="${escHtml(c.url)}">${escHtml(c.name)}</a>`).join("\n");
-    if (lang === "uk") return `🤝 <b>Обов'язкова підписка</b>\n\nDARKSHARE працює разом із нашими партнерами. Щоб користуватись ботом, підпишись на ${channels.length > 1 ? "усі канали нижче" : "канал нижче"} — це обов'язкова умова.\n\n${list}\n\nПісля підписки натисни <b>«✅ Я підписався»</b>.`;
-    if (lang === "ru") return `🤝 <b>Обязательная подписка</b>\n\nDARKSHARE работает вместе с нашими партнёрами. Чтобы пользоваться ботом, подпишись на ${channels.length > 1 ? "все каналы ниже" : "канал ниже"} — это обязательное условие.\n\n${list}\n\nПосле подписки нажми <b>«✅ Я подписался»</b>.`;
-    if (lang === "es") return `🤝 <b>Suscripción obligatoria</b>\n\nDARKSHARE trabaja junto a nuestros socios. Para usar el bot, suscríbete a ${channels.length > 1 ? "todos los canales" : "el canal"} de abajo — es obligatorio.\n\n${list}\n\nLuego pulsa <b>«✅ Ya me suscribí»</b>.`;
-    if (lang === "de") return `🤝 <b>Pflichtabonnement</b>\n\nDARKSHARE arbeitet mit unseren Partnern zusammen. Um den Bot zu nutzen, abonniere ${channels.length > 1 ? "alle Kanäle" : "den Kanal"} unten — Pflichtbedingung.\n\n${list}\n\nDanach tippe auf <b>"✅ Abonniert"</b>.`;
-    return `🤝 <b>Mandatory subscription</b>\n\nDARKSHARE works together with our partners. To use the bot, subscribe to ${channels.length > 1 ? "all the channels" : "the channel"} below — it's required.\n\n${list}\n\nThen tap <b>"✅ I subscribed"</b>.`;
-  }
-
-  function partnerGateKeyboard(lang: string, channels: GateChannel[]) {
-    const okBtn = lang === "uk" ? "✅ Я підписався" : lang === "ru" ? "✅ Я подписался" : lang === "es" ? "✅ Ya me suscribí" : lang === "de" ? "✅ Abonniert" : "✅ I subscribed";
-    const rows: any[][] = channels.map((c) => [Markup.button.url(`📢 ${c.name}`, c.url)]);
-    rows.push([Markup.button.callback(okBtn, "bot_partner_gate_check")]);
-    return Markup.inlineKeyboard(rows);
-  }
-
-  bot.use(async (ctx, next) => {
-    // Only gate private chats (no action in groups/channels)
-    if (!ctx.from || ctx.chat?.type !== "private") return next();
-    const tgId = ctx.from.id.toString();
-    // Admins bypass the gate
-    if (isAdmin(tgId)) return next();
-
-    const cfg = await loadGateConfig();
-    // Gate disabled by admin, or no channels configured → nothing to enforce.
-    if (!cfg.enabled || cfg.channels.length === 0) return next();
-
-    const user = await storage.getUserByTgId(tgId);
-    // Existing users (partnerChannelSubscribed = true) always pass through
-    if (user?.partnerChannelSubscribed) return next();
-    // Brand-new users who haven't picked a language yet must see language
-    // selection FIRST. The gate is shown right after they choose (in the lang_ handler).
-    if (!user?.langSet) return next();
-
-    const lang = getUserLang(user?.lang);
-    const callbackData = (ctx as any).callbackQuery?.data as string | undefined;
-
-    // Handle the "I subscribed" button — do a fresh Telegram API check of ALL channels
-    if (callbackData === "bot_partner_gate_check") {
-      for (const ch of cfg.channels) _gateCache.delete(`${tgId}:${ch.handle}`);
-      const ok = await checkAllSubs(ctx, cfg.channels, tgId);
-      if (ok) {
-        // Persist to DB so they never see the gate again
-        if (user) await storage.updateUser(user.id, { partnerChannelSubscribed: true } as any);
-        try { await ctx.answerCbQuery(lang === "uk" ? "✅ Дякуємо!" : lang === "ru" ? "✅ Спасибо!" : "✅ Thanks!"); } catch {}
-        // Open the panel right away instead of leaving the user on the gate screen.
-        try { await showDashboard(ctx, tgId, false); } catch {}
-        return;
-      } else {
-        try {
-          await ctx.answerCbQuery(
-            lang === "uk" ? "❗ Підписку не знайдено. Підпишись на всі канали і спробуй знову."
-            : lang === "ru" ? "❗ Подписка не найдена. Подпишись на все каналы и попробуй снова."
-            : "❗ Subscription not found. Subscribe to all channels and retry.",
-            { show_alert: true } as any
-          );
-        } catch {}
-        return; // keep showing the gate
-      }
-    }
-
-    // New user with partnerChannelSubscribed = false → show gate (one URL button per channel)
-    const okBtn = lang === "uk" ? "✅ Я підписався" : lang === "ru" ? "✅ Я подписался" : lang === "es" ? "✅ Ya me suscribí" : lang === "de" ? "✅ Abonniert" : "✅ I subscribed";
-    const rows: any[][] = cfg.channels.map((c) => [Markup.button.url(`📢 ${c.name}`, c.url)]);
-    rows.push([Markup.button.callback(okBtn, "bot_partner_gate_check")]);
-    const kb = Markup.inlineKeyboard(rows);
-    const text = gateText(lang, cfg.channels);
-    if (callbackData) {
-      try { await ctx.answerCbQuery(); } catch {}
-      try { await ctx.editMessageText(text, { parse_mode: "HTML", ...kb }); } catch {
-        await ctx.reply(text, { parse_mode: "HTML", ...kb });
-      }
-    } else {
-      await ctx.reply(text, { parse_mode: "HTML", ...kb });
-    }
   });
 
   // Anti-spam: per-user rate limiter for text/photo messages.
@@ -795,33 +639,7 @@ ${t(lang, "startWelcome.selectLanguage")}`;
         ])
       });
     } else if (isNewUser) {
-      // Regular welcome for new users
-      const userName = ctx.from.first_name || ctx.from.username || t(lang, "startWelcome.friend");
-      const welcomeText = `${t(lang, "startWelcome.regularTitle")}
-
-━━━━━━━━━━━━━━━━━━━━
-
-${t(lang, "startWelcome.regularGreeting", { name: userName })}
-
-${t(lang, "startWelcome.yourId")} \`${tgId}\`
-
-${t(lang, "startWelcome.platformDesc")}
-
-━━━━━━━━━━━━━━━━━━━━
-
-${t(lang, "startWelcome.modulesTitle")}
-  ${t(lang, "startWelcome.modIpGeo")}
-  ${t(lang, "startWelcome.modCrypto")}
-  ${t(lang, "startWelcome.modEmail")}
-  ${t(lang, "startWelcome.modDomain")}
-  ${t(lang, "startWelcome.modUrl")}
-  ${t(lang, "startWelcome.modCve")}
-  ${t(lang, "startWelcome.modHash")}
-  ${t(lang, "startWelcome.modUsername")}
-
-━━━━━━━━━━━━━━━━━━━━
-
-${t(lang, "startWelcome.selectLang")}`;
+      const welcomeText = `*DARKSHARE*\n\n${BOT_CHECKOUT_COPY[lang].welcome}`;
 
       await ctx.reply(welcomeText, {
         parse_mode: "Markdown",
@@ -859,51 +677,7 @@ ${t(lang, "startWelcome.selectLang")}`;
 
     await ctx.answerCbQuery(t(langCode, "settings.languageChanged"));
     
-    const startText = t(langCode, "common.languageSet");
-    
-    await ctx.editMessageText(startText, 
-      Markup.inlineKeyboard([[cb(langCode === "uk" ? "Увійти в панель" : langCode === "ru" ? "Войти в панель" : langCode === "es" ? "Entrar al panel" : langCode === "de" ? "Panel öffnen" : "Enter Panel", "enter_panel_first", "success", E.rocket)]])
-    );
-
-    // Mandatory partner-subscription gate — shown right AFTER language selection
-    // (the middleware lets brand-new users reach language selection first).
-    try {
-      if (!isAdmin(tgId)) {
-        const gate = await loadGateConfig();
-        const alreadyIn = user?.partnerChannelSubscribed;
-        if (gate.enabled && gate.channels.length > 0 && !alreadyIn) {
-          await ctx.reply(gateText(langCode, gate.channels), {
-            parse_mode: "HTML",
-            ...partnerGateKeyboard(langCode, gate.channels),
-          });
-          return; // don't also show the soft optional prompt
-        }
-      }
-    } catch {}
-
-    // Soft, one-time partner prompt for NEW bot users only. Informational —
-    // it does NOT block usage (the VPN itself is no longer gated by this).
-    try {
-      const softText =
-        langCode === "uk"
-          ? `🤝 <b>До речі…</b>\n\nDARKSHARE VPN працює на інфраструктурі нашого партнера <b>FronVPN</b>. Підпишись на їхній канал, щоб першим дізнаватись про нові локації та апдейти — це не обов'язково, але приємний бонус 🎁`
-          : langCode === "ru"
-          ? `🤝 <b>Кстати…</b>\n\nDARKSHARE VPN работает на инфраструктуре нашего партнёра <b>FronVPN</b>. Подпишись на их канал, чтобы первым узнавать о новых локациях и апдейтах — это необязательно, но приятный бонус 🎁`
-          : langCode === "es"
-          ? `🤝 <b>Por cierto…</b>\n\nDARKSHARE VPN funciona sobre la infraestructura de nuestro socio <b>FronVPN</b>. Suscríbete a su canal para enterarte primero de nuevas ubicaciones y novedades — opcional, pero un buen extra 🎁`
-          : langCode === "de"
-          ? `🤝 <b>Übrigens…</b>\n\nDARKSHARE VPN läuft auf der Infrastruktur unseres Partners <b>FronVPN</b>. Abonniere ihren Kanal, um neue Standorte und Updates zuerst zu erfahren — optional, aber ein netter Bonus 🎁`
-          : `🤝 <b>By the way…</b>\n\nDARKSHARE VPN runs on our partner <b>FronVPN</b>'s infrastructure. Subscribe to their channel to be first to hear about new locations and updates — optional, but a nice bonus 🎁`;
-      await ctx.reply(softText, {
-        parse_mode: "HTML",
-        ...Markup.inlineKeyboard([
-          [urlS(
-            langCode === "uk" ? "📢 Відкрити канал FronVPN" : langCode === "ru" ? "📢 Открыть канал FronVPN" : langCode === "es" ? "📢 Abrir canal FronVPN" : langCode === "de" ? "📢 FronVPN-Kanal öffnen" : "📢 Open FronVPN channel",
-            "https://t.me/Fron_VPN", "primary",
-          )],
-        ]),
-      });
-    } catch {}
+    await showDashboard(ctx, tgId, true);
   });
 
   function generateProgressBar(current: number, max: number, length: number = 10): string {
@@ -1023,10 +797,10 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Натисни «Перевірка» �
 
     const keyboardRows: any[][] = [
       [cb(t(lang, "buttons.check"), "check_all", "primary", E.search)],
+      [cb(BOT_CHECKOUT_COPY[lang].plans, "bot_payment", "success", E.star)],
       [cb(vpnLabel, "vpn_menu", "danger", E.shield)],
       [
-        cb(t(lang, "buttons.profile"), "profile", "primary", E.user),
-        cb(t(lang, "buttons.upgrade"), "upgrade", "success", E.star)
+        cb(t(lang, "buttons.profile"), "profile", "primary", E.user)
       ],
       [
         cb(t(lang, "buttons.referrals"), "referrals", "success", E.link),
@@ -1199,46 +973,10 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Натисни «Перевірка» �
     }
   });
 
-  bot.action("enter_panel_first", async (ctx) => {
-    const tgId = ctx.from!.id.toString();
-    const lang = await getLang(tgId);
-    await showDashboard(ctx, tgId, true);
-
-    const welcomeName = escHtml(ctx.from!.first_name || ctx.from!.username || (lang === "uk" ? "друже" : lang === "ru" ? "друг" : lang === "es" ? "amigo" : lang === "de" ? "Freund" : "friend"));
-    const titleStr = lang === "uk" ? "Вітаємо в DARKSHARE!"
-      : lang === "ru" ? "Добро пожаловать в DARKSHARE!"
-      : lang === "es" ? "¡Bienvenido a DARKSHARE!"
-      : lang === "de" ? "Willkommen bei DARKSHARE!"
-      : "Welcome to DARKSHARE!";
-    const helloStr = lang === "uk" ? "Привіт" : lang === "ru" ? "Привет" : lang === "es" ? "Hola" : lang === "de" ? "Hallo" : "Hi";
-    const promoStr = lang === "uk" ? "Твій промокод"
-      : lang === "ru" ? "Твой промокод"
-      : lang === "es" ? "Tu código promocional"
-      : lang === "de" ? "Dein Promo-Code"
-      : "Your promo code";
-    const offStr = lang === "uk" ? "на будь-який тариф"
-      : lang === "ru" ? "на любой тариф"
-      : lang === "es" ? "en cualquier plan"
-      : lang === "de" ? "auf jeden Tarif"
-      : "on any plan";
-    const freeStr = lang === "uk" ? "У тебе <b>5 безкоштовних перевірок</b>!"
-      : lang === "ru" ? "У тебя <b>5 бесплатных проверок</b>!"
-      : lang === "es" ? "¡Tienes <b>5 verificaciones gratuitas</b>!"
-      : lang === "de" ? "Du hast <b>5 kostenlose Prüfungen</b>!"
-      : "You have <b>5 free checks</b>!";
-
-    const welcomeText = `${pe("party")} <b>${escHtml(titleStr)}</b>\n\n${pe("wave")} ${escHtml(helloStr)}, <b>${welcomeName}</b>!\n\n${pe("gift")} ${escHtml(promoStr)}: <code>DARKNEU</code> — <b>-50%</b> ${escHtml(offStr)}!\n${pe("rocket")} ${freeStr}`;
-
-    try {
-      await bot.telegram.sendMessage(tgId, welcomeText, {
-        parse_mode: "HTML",
-        ...Markup.inlineKeyboard([
-          [cb(lang === "uk" ? "💎 Активувати промокод" : lang === "ru" ? "💎 Активировать промокод" : lang === "es" ? "💎 Activar código" : lang === "de" ? "💎 Code aktivieren" : "💎 Activate promo", "welcome_promo", "success", E.gift)],
-        ])
-      });
-    } catch (e) {
-      console.log(`[Welcome Bot] Failed to send welcome to ${tgId}:`, e);
-    }
+  // Old entry and "I subscribed" buttons both open the dashboard.
+  bot.action(["enter_panel_first", "bot_partner_gate_check"], async (ctx) => {
+    if (ctx.chat?.type !== "private" || !ctx.from) return;
+    await showDashboard(ctx, ctx.from.id.toString());
   });
 
   bot.action(["dashboard", "back_to_dashboard"], async (ctx) => {
@@ -1736,22 +1474,15 @@ ${referralStats.count >= 5 ? pe("check") : "⬜"} ${pe("people")} 5+`;
           }
         }
         
-        const uahPrices: Record<string, number> = { PRO: 410, ENTERPRISE: 1435, GROUPS: 2255 };
-        const basePrice = uahPrices[tier] || 0;
-        const discountedPrice = Math.round(basePrice * (1 - (coupon.value || 0) / 100));
-        
+        const stars = TELEGRAM_PLAN_PRICES_STARS[tier as PaidPlan].monthly;
+        const discountedStars = Math.max(1, Math.round(stars * (1 - (coupon.value || 0) / 100)));
         userStates.delete(tgId);
-        
-        const promoText = `✅ *${lang === "uk" ? "Промокод активовано!" : lang === "ru" ? "Промокод активирован!" : lang === "es" ? "¡Código promocional activado!" : lang === "de" ? "Promo-Code aktiviert!" : "Promo code activated!"}*\n\n🎁 ${lang === "uk" ? "Знижка" : lang === "ru" ? "Скидка" : lang === "es" ? "Descuento" : lang === "de" ? "Rabatt" : "Discount"}: -${coupon.value}%\n💰 ${lang === "uk" ? "Нова ціна" : lang === "ru" ? "Новая цена" : lang === "es" ? "Nuevo precio" : lang === "de" ? "Neuer Preis" : "New price"}: ~~${basePrice}~~ ${discountedPrice} UAH\n\n${lang === "uk" ? "Оберіть спосіб оплати:" : lang === "ru" ? "Выберите способ оплаты:" : lang === "es" ? "Seleccione método de pago:" : lang === "de" ? "Zahlungsmethode wählen:" : "Select payment method:"}`;
-        
-        const starPricesPromo: Record<string, number> = { PRO: TELEGRAM_PLAN_PRICES_STARS.PRO.monthly, ENTERPRISE: TELEGRAM_PLAN_PRICES_STARS.ENTERPRISE.monthly, GROUPS: TELEGRAM_PLAN_PRICES_STARS.GROUPS.monthly };
-        const discountedStars = Math.round(starPricesPromo[tier] * (1 - (coupon.value || 0) / 100));
+        const promoText = `🎁 *${tier} · −${coupon.value}%*\n\nTelegram Stars: ~${stars}~ → *${discountedStars} Stars*`;
         
         await ctx.reply(promoText, {
           parse_mode: "Markdown",
           ...Markup.inlineKeyboard([
             [cb(`⭐ Telegram Stars (${discountedStars} ⭐)`, `bot_pay_method_${tier}_stars_promo_${coupon.value}`, "primary", E.star)],
-            [cb("Crypto Pay", `bot_pay_method_${tier}_crypto`, "success", E.money)],
             [cb(t(lang, "buttons.back"), `bot_pay_tier_${tier}`, "danger", E.back)]
           ])
         });
@@ -2743,80 +2474,9 @@ ${pe("link")} ${escHtml(checkResult.sources.slice(0, 3).join(" · "))}`;
     });
   });
 
-  // Welcome promo: opens tier selection with the DARKNEU discount auto-applied.
-  const WELCOME_PROMO_CODE = "DARKNEU";
-  bot.action("welcome_promo", async (ctx) => {
-    const tgId = ctx.from!.id.toString();
-    const lang = await getLang(tgId);
-    await ctx.answerCbQuery();
-
-    const uahPrices: Record<string, number> = { PRO: 410, ENTERPRISE: 1435, GROUPS: 2255 };
-    let discount = 50;
-    try {
-      const coupon = await storage.getCouponByCode(WELCOME_PROMO_CODE);
-      if (coupon && coupon.isActive && coupon.value) discount = coupon.value;
-    } catch {}
-
-    const disc = (t: string) => Math.round(uahPrices[t] * (1 - discount / 100));
-    const title = lang === "uk" ? `🎁 Промокод ${WELCOME_PROMO_CODE} — -${discount}%`
-      : lang === "ru" ? `🎁 Промокод ${WELCOME_PROMO_CODE} — -${discount}%`
-      : lang === "es" ? `🎁 Código ${WELCOME_PROMO_CODE} — -${discount}%`
-      : lang === "de" ? `🎁 Promo-Code ${WELCOME_PROMO_CODE} — -${discount}%`
-      : `🎁 Promo ${WELCOME_PROMO_CODE} — -${discount}%`;
-    const pick = lang === "uk" ? "Оберіть тариф — знижка застосується автоматично:"
-      : lang === "ru" ? "Выберите тариф — скидка применится автоматически:"
-      : lang === "es" ? "Elige el plan — el descuento se aplica automáticamente:"
-      : lang === "de" ? "Tarif wählen — der Rabatt wird automatisch angewendet:"
-      : "Choose a plan — the discount is applied automatically:";
-
-    const kb = Markup.inlineKeyboard([
-      [cb(`PRO — ${uahPrices.PRO}→${disc("PRO")} UAH`, "welcome_promo_PRO", "success", E.money)],
-      [cb(`ENTERPRISE — ${uahPrices.ENTERPRISE}→${disc("ENTERPRISE")} UAH`, "welcome_promo_ENTERPRISE", "success", E.money)],
-      [cb(`GROUPS — ${uahPrices.GROUPS}→${disc("GROUPS")} UAH`, "welcome_promo_GROUPS", "success", E.money)],
-      [cb(t(lang, "buttons.back"), "back_to_dashboard", "danger", E.back)]
-    ]);
-    await ctx.reply(`*${title}*\n\n${pick}`, { parse_mode: "Markdown", ...kb });
-  });
-
-  bot.action(/^welcome_promo_(PRO|ENTERPRISE|GROUPS)$/, async (ctx) => {
-    const tier = ctx.match[1];
-    const tgId = ctx.from!.id.toString();
-    const lang = await getLang(tgId);
-    const user = await storage.getUserByTgId(tgId);
-    await ctx.answerCbQuery();
-
-    const uahPrices: Record<string, number> = { PRO: 410, ENTERPRISE: 1435, GROUPS: 2255 };
-    const starPrices: Record<string, number> = { PRO: TELEGRAM_PLAN_PRICES_STARS.PRO.monthly, ENTERPRISE: TELEGRAM_PLAN_PRICES_STARS.ENTERPRISE.monthly, GROUPS: TELEGRAM_PLAN_PRICES_STARS.GROUPS.monthly };
-
-    let discount = 50;
-    try {
-      const coupon = await storage.getCouponByCode(WELCOME_PROMO_CODE);
-      if (coupon && coupon.isActive) {
-        if (coupon.value) discount = coupon.value;
-        // If this coupon is tier-restricted and doesn't match, fall back to no discount screen.
-        if (coupon.tier && coupon.tier !== tier) {
-          await ctx.reply(lang === "uk" ? "❗ Промокод не діє для цього тарифу." : lang === "ru" ? "❗ Промокод не действует для этого тарифа." : "❗ Promo not valid for this plan.");
-          return;
-        }
-      }
-    } catch {}
-
-    const basePrice = uahPrices[tier];
-    const discountedPrice = Math.round(basePrice * (1 - discount / 100));
-    const discountedStars = Math.round(starPrices[tier] * (1 - discount / 100));
-
-    const promoText = `✅ *${lang === "uk" ? "Промокод активовано!" : lang === "ru" ? "Промокод активирован!" : lang === "es" ? "¡Código activado!" : lang === "de" ? "Promo-Code aktiviert!" : "Promo activated!"}*\n\n🎁 ${lang === "uk" ? "Знижка" : lang === "ru" ? "Скидка" : lang === "es" ? "Descuento" : lang === "de" ? "Rabatt" : "Discount"}: -${discount}%\n💰 ${lang === "uk" ? "Нова ціна" : lang === "ru" ? "Новая цена" : lang === "es" ? "Nuevo precio" : lang === "de" ? "Neuer Preis" : "New price"}: ~~${basePrice}~~ ${discountedPrice} UAH\n\n${lang === "uk" ? "Оберіть спосіб оплати:" : lang === "ru" ? "Выберите способ оплаты:" : lang === "es" ? "Seleccione método de pago:" : lang === "de" ? "Zahlungsmethode wählen:" : "Select payment method:"}`;
-
-    await ctx.reply(promoText, {
-      parse_mode: "Markdown",
-      ...Markup.inlineKeyboard([
-        [cb(`⭐ Telegram Stars (${discountedStars} ⭐)`, `bot_pay_method_${tier}_stars_promo_${discount}`, "primary", E.star)],
-        [cb("Google Pay / Apple Pay", `bot_pay_method_${tier}_monobank`, "primary", E.card)],
-        [cb("Crypto Pay", `bot_pay_method_${tier}_crypto`, "success", E.money)],
-        [cb(t(lang, "buttons.back"), "welcome_promo", "danger", E.back)]
-      ])
-    });
-  });
+  bot.action("welcome_promo", (ctx) => showBotPlans(ctx, true));
+  bot.action(/^welcome_promo_(PRO|ENTERPRISE|GROUPS)$/, (ctx) =>
+    showBotPaymentMethods(ctx, ctx.match[1] as PaidPlan));
 
   bot.action(/^gen_pdf_/, async (ctx) => {
     const parts = ctx.match.input.split('_');
@@ -3101,96 +2761,54 @@ ${faqText}`;
     }
   });
 
-  bot.action("upgrade", async (ctx) => {
-    const tgId = ctx.from!.id.toString();
+  async function showBotPlans(ctx: any, edit: boolean) {
+    if (ctx.chat?.type !== "private" || !ctx.from) return;
+    const tgId = ctx.from.id.toString();
     const lang = await getLang(tgId);
-
-    const groupsTitle = lang === "uk" ? `GROUPS — ${monthlyPlanUsd("GROUPS")}/міс` : lang === "ru" ? `GROUPS — ${monthlyPlanUsd("GROUPS")}/мес` : lang === "es" ? `GROUPS — ${monthlyPlanUsd("GROUPS")}/mes` : lang === "de" ? `GROUPS — ${monthlyPlanUsd("GROUPS")}/Mon` : `GROUPS — ${monthlyPlanUsd("GROUPS")}/mo`;
-    const groupsDetails = lang === "uk"
-      ? "Все з ENTERPRISE + до 10 учасників, спільна історія, ролі, аудит-лог."
-      : lang === "ru"
-      ? "Всё из ENTERPRISE + до 10 участников, общая история, роли, аудит-лог."
-      : lang === "es"
-      ? "Todo de ENTERPRISE + hasta 10 miembros, historial compartido, roles, registro de auditoría."
-      : lang === "de"
-      ? "Alles aus ENTERPRISE + bis zu 10 Mitglieder, gemeinsamer Verlauf, Rollen, Audit-Log."
-      : "Everything in ENTERPRISE + up to 10 members, shared history, roles, audit log.";
-    const buyGroupsLabel = lang === "uk" ? "Купити GROUPS" : lang === "ru" ? "Купить GROUPS" : lang === "es" ? "Comprar GROUPS" : lang === "de" ? "GROUPS kaufen" : "Buy GROUPS";
-
-    const text =
-      `${pe("rocket")} <b>${escHtml(t(lang, "upgrade.title"))}</b>\n` +
-      `━━━━━━━━━━━━━━━━━━━━\n\n` +
-      `${pe("star")} <b>${escHtml(t(lang, "upgrade.free"))}</b>\n${escHtml(t(lang, "upgrade.freeDetails"))}\n\n` +
-      `${pe("diamond")} <b>${escHtml(t(lang, "upgrade.pro"))}</b>\n${escHtml(t(lang, "upgrade.proDetails"))}\n\n` +
-      `${pe("crown")} <b>${escHtml(t(lang, "upgrade.enterprise"))}</b>\n${escHtml(t(lang, "upgrade.enterpriseDetails"))}\n\n` +
-      `${pe("money")} <b>${escHtml(groupsTitle)}</b>\n${escHtml(groupsDetails)}`;
-
-    const kb = Markup.inlineKeyboard([
-      [cb(t(lang, "upgrade.buyPro"), "buy_pro", "success", E.star)],
-      [cb(t(lang, "upgrade.buyEnterprise"), "buy_enterprise", "success", E.crown)],
-      [cb(buyGroupsLabel, "buy_groups", "success", E.money)],
-      [cb(t(lang, "buttons.back"), "back_to_dashboard", "danger", E.back)]
-    ]);
-
-    try {
-      await ctx.editMessageText(text, { parse_mode: "HTML", ...kb });
-    } catch {
-      await ctx.reply(text, { parse_mode: "HTML", ...kb });
-    }
-  });
-
-  bot.action("bot_payment", async (ctx) => {
-    const tgId = ctx.from!.id.toString();
-    const lang = await getLang(tgId);
-    const user = await storage.getUserByTgId(tgId);
-
-    const titleText = lang === "uk" ? "Оплата підписки" : lang === "ru" ? "Оплата подписки" : lang === "es" ? "Pago de suscripción" : lang === "de" ? "Abozahlung" : "Subscription Payment";
-    const pickText = lang === "uk" ? "Оберіть тариф:" : lang === "ru" ? "Выберите тариф:" : lang === "es" ? "Selecciona el plan:" : lang === "de" ? "Tarif wählen:" : "Select plan:";
-
-    const text = `${pe("card")} <b>${escHtml(titleText)}</b>\n\n${pe("crown")} ${escHtml(pickText)}`;
-    
+    userStates.delete(tgId);
+    const copy = BOT_CHECKOUT_COPY[lang];
+    const plans = BOT_PAID_PLANS.map((plan) => botCheckoutPlan(plan, lang, Boolean(process.env.CRYPTO_PAY_API_TOKEN)));
+    const text = [
+      `${pe("card")} <b>${escHtml(copy.plans)}</b> · ${escHtml(copy.month)}`,
+      ...plans.map((p) => `<b>${p.plan} — ${escHtml(p.quote)}</b>\n${escHtml(p.benefit)}`),
+    ].join("\n\n");
     const keyboard = Markup.inlineKeyboard([
-      [cb(`PRO — ${monthlyPlanUsd("PRO")}/mo via Crypto Pay`, "bot_pay_tier_PRO", "success", E.money)],
-      [cb(`ENTERPRISE — ${monthlyPlanUsd("ENTERPRISE")}/mo via Crypto Pay`, "bot_pay_tier_ENTERPRISE", "success", E.money)],
-      [cb(`GROUPS — ${monthlyPlanUsd("GROUPS")}/mo via Crypto Pay`, "bot_pay_tier_GROUPS", "success", E.money)],
-      [cb(t(lang, "buttons.back"), "back_to_dashboard", "danger", E.back)]
+      ...plans.map(({ plan, quote }) => [cb(`${plan} · ${quote}`, `bot_pay_tier_${plan}`, "success", E.money)]),
+      [cb(copy.free, "check_all", "primary", E.search)],
+      [cb(t(lang, "buttons.back"), "back_to_dashboard", "danger", E.back)],
     ]);
-    
-    try {
-      await ctx.editMessageText(text, { parse_mode: "HTML", ...keyboard });
-    } catch {
-      await ctx.reply(text, { parse_mode: "HTML", ...keyboard });
+    if (edit) {
+      try { await ctx.editMessageText(text, { parse_mode: "HTML", ...keyboard }); return; } catch {}
     }
-  });
+    await ctx.reply(text, { parse_mode: "HTML", ...keyboard });
+  }
 
-  bot.action(/^bot_pay_tier_(PRO|ENTERPRISE|GROUPS)$/, async (ctx) => {
-    const tier = ctx.match[1];
-    const tgId = ctx.from!.id.toString();
+  bot.command(["plans", "buy"], (ctx) => showBotPlans(ctx, false));
+  bot.action(["upgrade", "bot_payment"], (ctx) => showBotPlans(ctx, true));
+
+  async function showBotPaymentMethods(ctx: any, tier: PaidPlan) {
+    if (ctx.chat?.type !== "private" || !ctx.from) return;
+    const tgId = ctx.from.id.toString();
     const lang = await getLang(tgId);
-    
-    const usdPrices: Record<string, number> = { PRO: CRYPTO_PLAN_PRICES_USD.PRO.monthly, ENTERPRISE: CRYPTO_PLAN_PRICES_USD.ENTERPRISE.monthly, GROUPS: CRYPTO_PLAN_PRICES_USD.GROUPS.monthly };
-    const starPrices: Record<string, number> = { PRO: TELEGRAM_PLAN_PRICES_STARS.PRO.monthly, ENTERPRISE: TELEGRAM_PLAN_PRICES_STARS.ENTERPRISE.monthly, GROUPS: TELEGRAM_PLAN_PRICES_STARS.GROUPS.monthly };
-
-    const pickMethodText = lang === "uk" ? "Оберіть спосіб оплати:" : lang === "ru" ? "Выберите способ оплаты:" : lang === "es" ? "Selecciona el método de pago:" : lang === "de" ? "Zahlungsmethode wählen:" : "Select payment method:";
-
-    const text =
-      `${pe("card")} <b>${escHtml(tier)}</b>\n\n` +
-      `${pe("money")} Crypto Pay: <b>$${usdPrices[tier]} USD</b>\n\n` +
-      `${pe("rocket")} ${escHtml(pickMethodText)}`;
-    
+    userStates.delete(tgId); // Back from the promo input must cancel that input.
+    const copy = BOT_CHECKOUT_COPY[lang];
+    const plan = botCheckoutPlan(tier, lang, Boolean(process.env.CRYPTO_PAY_API_TOKEN));
+    const text = [
+      `${pe("card")} <b>${plan.plan} · ${escHtml(copy.month)}</b>\n${escHtml(plan.benefit)}`,
+      `<b>${escHtml(copy.choose)}</b>\n${escHtml(copy.hint)}`,
+    ].join("\n\n");
     const keyboard = Markup.inlineKeyboard([
-      [cb(`⭐ Telegram Stars (${starPrices[tier]} ⭐)`, `bot_pay_method_${tier}_stars`, "primary", E.star)],
-      [cb("Crypto Pay", `bot_pay_method_${tier}_crypto`, "success", E.money)],
-      [cb((lang === "uk" ? "Промокод" : lang === "ru" ? "Промокод" : lang === "es" ? "Código promo" : lang === "de" ? "Promo-Code" : "Promo code"), `bot_pay_promo_${tier}`, "success", E.gift)],
-      [cb(t(lang, "buttons.back"), "bot_payment", "danger", E.back)]
+      [cb(plan.starsLabel, plan.starsAction, "primary", E.star)],
+      ...(plan.crypto ? [[cb(plan.crypto.label, plan.crypto.action, "success", E.money)]] : []),
+      [cb(copy.promo, `bot_pay_promo_${tier}`, "primary", E.gift), cb(copy.support, "open_support", "primary", E.msg)],
+      [cb(t(lang, "buttons.back"), "bot_payment", "danger", E.back)],
     ]);
-    
-    try {
-      await ctx.editMessageText(text, { parse_mode: "HTML", ...keyboard });
-    } catch {
-      await ctx.reply(text, { parse_mode: "HTML", ...keyboard });
-    }
-  });
+    try { await ctx.editMessageText(text, { parse_mode: "HTML", ...keyboard }); }
+    catch { await ctx.reply(text, { parse_mode: "HTML", ...keyboard }); }
+  }
+
+  bot.action(/^bot_pay_tier_(PRO|ENTERPRISE|GROUPS)$/, (ctx) =>
+    showBotPaymentMethods(ctx, ctx.match[1] as PaidPlan));
 
   bot.action(/^bot_pay_method_(PRO|ENTERPRISE|GROUPS)_stars$/, async (ctx) => {
     const tier = ctx.match[1];
@@ -3374,14 +2992,15 @@ ${faqText}`;
   // MonoPay payment handlers removed — MonoPay is no longer supported
 
   bot.action(/^bot_pay_method_(PRO|ENTERPRISE|GROUPS)_crypto$/, async (ctx) => {
+    if (ctx.chat?.type !== "private") return;
     const tier = ctx.match[1];
     const tgId = ctx.from!.id.toString();
     const lang = await getLang(tgId);
-    
+
     const usdPrices: Record<string, number> = { PRO: CRYPTO_PLAN_PRICES_USD.PRO.monthly, ENTERPRISE: CRYPTO_PLAN_PRICES_USD.ENTERPRISE.monthly, GROUPS: CRYPTO_PLAN_PRICES_USD.GROUPS.monthly };
     const amount = usdPrices[tier];
     const CRYPTO_PAY_TOKEN = process.env.CRYPTO_PAY_API_TOKEN || "";
-    
+
     if (!CRYPTO_PAY_TOKEN) {
       await ctx.answerCbQuery(lang === "uk" ? "Crypto Pay недоступний" : "Crypto Pay unavailable", { show_alert: true });
       return;
@@ -3389,7 +3008,7 @@ ${faqText}`;
 
     try {
       await ctx.answerCbQuery();
-      
+
       const user = await storage.getUserByTgId(tgId);
       if (!user) return;
 
@@ -3484,29 +3103,8 @@ ${faqText}`;
     }
   });
 
-  bot.action(["buy_pro", "buy_enterprise", "buy_groups"], async (ctx) => {
-    const tier = ctx.match.input === "buy_pro" ? "PRO" : ctx.match.input === "buy_groups" ? "GROUPS" : "ENTERPRISE";
-    const tgId = ctx.from!.id.toString();
-    const lang = await getLang(tgId);
-    
-    const usdPrices: Record<string, number> = { PRO: CRYPTO_PLAN_PRICES_USD.PRO.monthly, ENTERPRISE: CRYPTO_PLAN_PRICES_USD.ENTERPRISE.monthly, GROUPS: CRYPTO_PLAN_PRICES_USD.GROUPS.monthly };
-    const starPrices: Record<string, number> = { PRO: TELEGRAM_PLAN_PRICES_STARS.PRO.monthly, ENTERPRISE: TELEGRAM_PLAN_PRICES_STARS.ENTERPRISE.monthly, GROUPS: TELEGRAM_PLAN_PRICES_STARS.GROUPS.monthly };
-    
-    const text = `💳 *${tier}*\n\nCrypto Pay: $${usdPrices[tier]} USD\n\n${lang === "uk" ? "Оберіть спосіб оплати:" : lang === "ru" ? "Выберите способ оплаты:" : "Select payment method:"}`;
-    
-    const keyboard = Markup.inlineKeyboard([
-      [cb(`⭐ Telegram Stars (${starPrices[tier]} ⭐)`, `bot_pay_method_${tier}_stars`, "primary", E.star)],
-      [cb("Crypto Pay", `bot_pay_method_${tier}_crypto`, "success", E.money)],
-      [cb((lang === "uk" ? "Промокод" : lang === "ru" ? "Промокод" : "Promo code"), `bot_pay_promo_${tier}`, "success", E.gift)],
-      [cb(t(lang, "buttons.back"), "bot_payment", "danger", E.back)]
-    ]);
-    
-    try {
-      await ctx.editMessageText(text, { parse_mode: "Markdown", ...keyboard });
-    } catch {
-      await ctx.reply(text, { parse_mode: "Markdown", ...keyboard });
-    }
-  });
+  bot.action(["buy_pro", "buy_enterprise", "buy_groups"], (ctx) =>
+    showBotPaymentMethods(ctx, ctx.match.input === "buy_pro" ? "PRO" : ctx.match.input === "buy_groups" ? "GROUPS" : "ENTERPRISE"));
 
   bot.on("photo", async (ctx) => {
     const tgId = ctx.from!.id.toString();
@@ -3900,11 +3498,7 @@ ${faqText}`;
         });
         rows.push([cb(p({ uk: "👥 Запросити друзів (+1 день)", ru: "👥 Пригласить друзей (+1 день)", es: "👥 Invitar amigos (+1 día)", de: "👥 Freunde einladen (+1 Tag)", en: "👥 Invite friends (+1 day)" }), "referrals", "primary")]);
       }
-      const buyInBot = p({ uk: "в боті", ru: "в боте", es: "en el bot", de: "im Bot", en: "in bot" });
-      rows.push([cb(`💎 PRO · ${monthlyPlanUsd("PRO")} · ${buyInBot}`, "bot_pay_tier_PRO", "success", E.star)]);
-      rows.push([cb(`🏢 ENTERPRISE · ${monthlyPlanUsd("ENTERPRISE")} · ${buyInBot}`, "bot_pay_tier_ENTERPRISE", "success", E.crown)]);
-      rows.push([cb(`👥 GROUPS · ${monthlyPlanUsd("GROUPS")} · ${buyInBot}`, "bot_pay_tier_GROUPS", "success", E.money)]);
-      rows.push([urlS(p({ uk: "🌐 Оплатити на сайті", ru: "🌐 Оплатить на сайте", es: "🌐 Pagar en el sitio", de: "🌐 Auf der Website bezahlen", en: "🌐 Pay on website" }), `${webUrl}/pricing?src=bot_vpn`, "primary", E.globe)]);
+      rows.push([cb(BOT_CHECKOUT_COPY[lang].plans, "bot_payment", "success", E.star)]);
       rows.push([cb(vpnT(lang, "back"), "back_to_dashboard", "danger", E.back)]);
       const kb = Markup.inlineKeyboard(rows);
       try { await ctx.deleteMessage(); } catch {}
@@ -4489,7 +4083,7 @@ ${escHtml(p({ uk: "Натисни, щоб скопіювати, і поділи�
     await ctx.reply(text, { parse_mode: "HTML", ...kb });
   });
 
-  bot.command("support", async (ctx) => {
+  bot.command(["support", "paysupport"], async (ctx) => {
     const tgId = ctx.from!.id.toString();
     const lang = await getLang(tgId);
     userStates.set(tgId, { module: "support", step: "name" });
@@ -5778,9 +5372,9 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Поділись посиланням �
       `├ 👑 ENTERPRISE: ${lang === "uk" ? "безлім" : lang === "ru" ? "безлим" : "unlimited"}\n` +
       `└ 👥 GROUPS: ${lang === "uk" ? "безлім" : lang === "ru" ? "безлим" : "unlimited"}\n\n` +
       `💳 *${lang === "uk" ? "Ціни" : lang === "ru" ? "Цены" : "Prices"}*\n` +
-      `├ PRO: ${monthlyPlanUsd("PRO")}/m (410 UAH)\n` +
-      `├ ENTERPRISE: ${monthlyPlanUsd("ENTERPRISE")}/m (1435 UAH)\n` +
-      `└ GROUPS: ${monthlyPlanUsd("GROUPS")}/m (2255 UAH)\n\n` +
+      `├ PRO: ${monthlyPlanUsd("PRO")} USD/mo\n` +
+      `├ ENTERPRISE: ${monthlyPlanUsd("ENTERPRISE")} USD/mo\n` +
+      `└ GROUPS: ${monthlyPlanUsd("GROUPS")} USD/mo\n\n` +
       `👥 *${lang === "uk" ? "Розподіл тарифів" : lang === "ru" ? "Распределение тарифов" : "Tier Distribution"}*\n` +
       `├ FREE: ${stats.totalUsers - proUsers - enterpriseUsers - groupsUsers}\n` +
       `├ PRO: ${proUsers}\n` +

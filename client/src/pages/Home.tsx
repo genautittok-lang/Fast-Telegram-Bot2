@@ -1,3 +1,4 @@
+import { planMarketing } from "@shared/planMarketing";
 import { ANONYMOUS_DAILY_CHECKS, PLAN_DAILY_CHECKS, SIGNUP_BONUS_CHECKS, SINGLE_AUDIT_CHECKS, SINGLE_AUDIT_USD, monthlyPlanUsd } from "@shared/planCatalog";
 import { useState, useEffect, useRef, useMemo, useTransition, memo } from "react";
 import { Link } from "wouter";
@@ -1152,7 +1153,7 @@ function Sources() {
 function PricingTeaser() {
   const { lang } = useTranslation();
   const sectionLabel = lang === "uk" ? "Ціни" : lang === "ru" ? "Цены" : lang === "es" ? "Precios" : lang === "de" ? "Preise" : "Pricing";
-  const headline = lang === "uk" ? "Починайте безплатно — платіть коли потрібно більше" : lang === "ru" ? "Начните бесплатно — платите когда нужно больше" : lang === "es" ? "Empieza gratis, paga cuando necesites más" : lang === "de" ? "Kostenlos starten, zahlen wenn Sie mehr brauchen" : "Start free · pay when you need more";
+  const headline = planMarketing(lang).title;
   const perMonth = lang === "uk" ? "/міс" : lang === "ru" ? "/мес" : lang === "es" ? "/mes" : lang === "de" ? "/Mo" : "/mo";
   const perReport = lang === "uk" ? "за звіт" : lang === "ru" ? "за отчёт" : lang === "es" ? "por informe" : lang === "de" ? "pro Bericht" : "per report";
   const mostPopular = lang === "uk" ? "Найпопулярніший" : lang === "ru" ? "Популярный" : lang === "es" ? "Más popular" : lang === "de" ? "Beliebtester" : "Most popular";
@@ -1225,6 +1226,7 @@ function PricingTeaser() {
               {sectionLabel}
             </div>
             <h2 className="text-[24px] font-semibold tracking-tight text-white sm:text-[28px]">{headline}</h2>
+            <p className="mt-2 max-w-xl text-sm text-zinc-400">{planMarketing(lang).intro}</p>
           </div>
           <Link href="/pricing">
             <span className="cursor-pointer text-[13px] text-zinc-400 transition-colors hover:text-zinc-100 hover:underline" data-testid="link-pricing-all">
