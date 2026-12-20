@@ -1,3 +1,5 @@
+import { ProFunnelCard } from "@/components/ProFunnelCard";
+import type { ProFunnelSnapshot } from "@shared/proFunnel";
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -615,6 +617,12 @@ export default function Admin() {
     enabled: !!isAdmin,
   });
 
+  const proFunnel = useQuery<ProFunnelSnapshot>({
+    queryKey: ["/api/admin/pro-funnel"],
+    queryFn: () => adminFetch("/api/admin/pro-funnel"),
+    enabled: isAdmin && activeTab === "dashboard",
+  });
+
   const { data: coupons, isLoading: couponsLoading } = useQuery<Coupon[]>({
     queryKey: ["/api/admin/coupons"],
     queryFn: () => adminFetch("/api/admin/coupons"),
@@ -1087,6 +1095,7 @@ export default function Admin() {
         <main className="space-y-6 pb-8">
           {activeTab === "dashboard" && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
+              <ProFunnelCard data={proFunnel.data} isLoading={proFunnel.isLoading} isError={proFunnel.isError} />
               <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
                 {statsLoading
                   ? Array(6).fill(0).map((_, i) => (
