@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BOT_CHECKOUT_COPY, BOT_PAID_PLANS, botCheckoutPlan } from "./botCheckoutView";
-import { TELEGRAM_PLAN_PRICES_STARS } from "../shared/planCatalog";
+import { TELEGRAM_PLAN_PRICES_STARS, monthlyPlanUsd } from "../shared/planCatalog";
 
 test("each bot tier quotes the existing prices and routes to its own checkout", () => {
   for (const tier of BOT_PAID_PLANS) {
-    const plan = botCheckoutPlan(tier, "uk");
+    const plan = botCheckoutPlan(tier, "uk", true);
+    assert.equal(plan.crypto?.action, `bot_pay_method_${tier}_crypto`);
+    assert.ok(plan.quote.includes(monthlyPlanUsd(tier)));
     assert.ok(plan.quote.includes(String(TELEGRAM_PLAN_PRICES_STARS[tier].monthly)));
     assert.equal(plan.starsAction, `bot_pay_method_${tier}_stars`);
     assert.ok(plan.benefit);
@@ -30,5 +32,5 @@ test("language selection opens the dashboard and old entry callbacks still work"
   assert.match(bot, /\["enter_panel_first", "bot_partner_gate_check"\]/);
   assert.match(bot, /bot.command\(\["plans", "buy"\]/);
   assert.match(bot, /bot.command\(\["support", "paysupport"\]/);
-  assert.doesNotMatch(bot, /pay\.crypt\.bot\/api\/createInvoice/);
+  assert.doesNotMatch(bot, /\bUAH\b|₴/);
 });

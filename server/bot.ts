@@ -246,7 +246,7 @@ export async function setupBot(storage: IStorage) {
           { tag: "li", children: ["Everything from Enterprise + up to 10 team members"] },
           { tag: "li", children: ["Team analytics + shared reports + team chat"] },
         ]},
-        { tag: "p", children: ["In-bot payments use Telegram Stars. Enter a promo code before choosing the Stars invoice."] },
+        { tag: "p", children: ["In-bot prices are shown in USD for Crypto Pay and in Stars for Telegram. Bot promo codes shown at checkout apply to Stars."] },
 
         { tag: "h3", children: [tl("💡 Поради безпеки", "💡 Советы безопасности", "💡 Security Tips", pl)] },
         { tag: "ul", children: [
@@ -265,7 +265,7 @@ export async function setupBot(storage: IStorage) {
         { tag: "h3", children: [tl("❓ Часті питання", "❓ Частые вопросы", "❓ FAQ", pl)] },
         { tag: "p", children: [{ tag: "b", children: ["How many free checks total?"] }, " — FREE plan: 3 trial checks (lifetime). Earn +5 more via referrals."] },
         { tag: "p", children: [{ tag: "b", children: ["How does inline mode work?"] }, " — In any Telegram chat, type @DarkShare1Bot + check type + value. Result appears as sendable inline message."] },
-        { tag: "p", children: [{ tag: "b", children: ["How to pay?"] }, " — In the bot, pay with Telegram Stars. For help with payments, use /paysupport."] },
+        { tag: "p", children: [{ tag: "b", children: ["How to pay?"] }, " — Choose Telegram Stars or Crypto Pay when available. For help with payments, use /paysupport."] },
         { tag: "p", children: [{ tag: "b", children: ["Is my data safe?"] }, " — Yes. No raw data stored. Results encrypted. 2FA available. Sessions manageable from Account page."] },
         { tag: "p", children: [{ tag: "b", children: ["What is Bulk mode?"] }, " — Check up to 50 targets at once. Paste a list (one per line) and get a bulk report."] },
         { tag: "p", children: [{ tag: "b", children: ["How does monitoring work?"] }, " — Add targets to monitoring. System auto-checks at chosen intervals (1/6/24h) and notifies via Telegram."] },
@@ -2767,7 +2767,7 @@ ${faqText}`;
     const lang = await getLang(tgId);
     userStates.delete(tgId);
     const copy = BOT_CHECKOUT_COPY[lang];
-    const plans = BOT_PAID_PLANS.map((plan) => botCheckoutPlan(plan, lang));
+    const plans = BOT_PAID_PLANS.map((plan) => botCheckoutPlan(plan, lang, Boolean(process.env.CRYPTO_PAY_API_TOKEN)));
     const text = [
       `${pe("card")} <b>${escHtml(copy.plans)}</b> · ${escHtml(copy.month)}`,
       ...plans.map((p) => `<b>${p.plan} — ${escHtml(p.quote)}</b>\n${escHtml(p.benefit)}`),
@@ -2792,13 +2792,14 @@ ${faqText}`;
     const lang = await getLang(tgId);
     userStates.delete(tgId); // Back from the promo input must cancel that input.
     const copy = BOT_CHECKOUT_COPY[lang];
-    const plan = botCheckoutPlan(tier, lang);
+    const plan = botCheckoutPlan(tier, lang, Boolean(process.env.CRYPTO_PAY_API_TOKEN));
     const text = [
       `${pe("card")} <b>${plan.plan} · ${escHtml(copy.month)}</b>\n${escHtml(plan.benefit)}`,
       `<b>${escHtml(copy.choose)}</b>\n${escHtml(copy.hint)}`,
     ].join("\n\n");
     const keyboard = Markup.inlineKeyboard([
       [cb(plan.starsLabel, plan.starsAction, "primary", E.star)],
+      ...(plan.crypto ? [[cb(plan.crypto.label, plan.crypto.action, "success", E.money)]] : []),
       [cb(copy.promo, `bot_pay_promo_${tier}`, "primary", E.gift), cb(copy.support, "open_support", "primary", E.msg)],
       [cb(t(lang, "buttons.back"), "bot_payment", "danger", E.back)],
     ]);
@@ -2990,9 +2991,97 @@ ${faqText}`;
 
   // MonoPay payment handlers removed — MonoPay is no longer supported
 
-  // Keep old in-chat checkout buttons usable without creating new Crypto Pay invoices.
-  bot.action(/^bot_pay_method_(PRO|ENTERPRISE|GROUPS)_crypto$/, (ctx) =>
-    showBotPaymentMethods(ctx, ctx.match[1] as PaidPlan));
+  bot.action(/^bot_pay_method_(PRO|ENTERPRISE|GROUPS)_crypto$/, async (ctx) => {
+    if (ctx.chat?.type !== "private") return;
+    const tier = ctx.match[1];
+    const tgId = ctx.from!.id.toString();
+    const lang = await getLang(tgId);
+
+    const usdPrices: Record<string, number> = { PRO: CRYPTO_PLAN_PRICES_USD.PRO.monthly, ENTERPRISE: CRYPTO_PLAN_PRICES_USD.ENTERPRISE.monthly, GROUPS: CRYPTO_PLAN_PRICES_USD.GROUPS.monthly };
+    const amount = usdPrices[tier];
+    const CRYPTO_PAY_TOKEN = process.env.CRYPTO_PAY_API_TOKEN || "";
+
+    if (!CRYPTO_PAY_TOKEN) {
+      await ctx.answerCbQuery(lang === "uk" ? "Crypto Pay недоступний" : "Crypto Pay unavailable", { show_alert: true });
+      return;
+    }
+
+    try {
+      await ctx.answerCbQuery();
+
+      const user = await storage.getUserByTgId(tgId);
+      if (!user) return;
+
+      const payment = await storage.createPayment({
+        userId: user.id,
+        tier,
+        amountUsdt: String(amount),
+        txHash: null,
+        status: "pending",
+      });
+
+      const invoiceRes = await fetch("https://pay.crypt.bot/api/createInvoice", {
+        method: "POST",
+        headers: {
+          "Crypto-Pay-API-Token": CRYPTO_PAY_TOKEN,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          currency_type: "fiat",
+          fiat: "USD",
+          amount: String(amount),
+          description: `DARKSHARE ${tier} (monthly) - Payment #${payment.id}`,
+          payload: JSON.stringify({
+            paymentId: payment.id,
+            userId: user.id,
+            tier,
+            period: "monthly",
+            requests: tier === "ENTERPRISE" || tier === "GROUPS" ? 500 : 50,
+            periodDays: 30,
+          }),
+          expires_in: 600,
+        }),
+      });
+
+      const invoiceData = await invoiceRes.json();
+
+      if (!invoiceData.ok || !invoiceData.result) {
+        const errText = lang === "uk" ? "❌ Помилка створення інвойсу" : lang === "ru" ? "❌ Ошибка создания инвойса" : "❌ Failed to create invoice";
+        await ctx.reply(errText);
+        return;
+      }
+
+      const invoice = invoiceData.result;
+      const payUrl = invoice.bot_invoice_url || invoice.mini_app_invoice_url || invoice.web_app_invoice_url;
+
+      const amountLabel = lang === "uk" ? "Сума" : lang === "ru" ? "Сумма" : lang === "es" ? "Monto" : lang === "de" ? "Betrag" : "Amount";
+      const timeLabel = lang === "uk" ? "Час на оплату" : lang === "ru" ? "Время на оплату" : lang === "es" ? "Tiempo" : lang === "de" ? "Zahlungsfrist" : "Time to pay";
+      const minStr = lang === "uk" ? "хв" : lang === "ru" ? "мин" : lang === "de" ? "Min" : "min";
+      const autoActivateText = lang === "uk" ? "Після оплати тариф активується автоматично!" : lang === "ru" ? "После оплаты тариф активируется автоматически!" : lang === "es" ? "¡Tu plan se activará automáticamente después del pago!" : lang === "de" ? "Dein Tarif wird nach der Zahlung automatisch aktiviert!" : "Your plan will be activated automatically after payment!";
+      const clickPayText = lang === "uk" ? "Натисніть кнопку нижче для оплати:" : lang === "ru" ? "Нажмите кнопку ниже для оплаты:" : lang === "es" ? "Haz clic en el botón de abajo para pagar:" : lang === "de" ? "Klicken Sie auf den Button unten:" : "Click the button below to pay:";
+
+      const cryptoText =
+        `${pe("diamond")} <b>Crypto Pay — ${escHtml(tier)}</b>\n\n` +
+        `${pe("money")} ${escHtml(amountLabel)}: <b>$${amount} USD</b>\n` +
+        `${pe("zap")} ${escHtml(timeLabel)}: 10 ${escHtml(minStr)}\n\n` +
+        `${pe("check")} ${escHtml(autoActivateText)}\n\n` +
+        `${pe("rocket")} ${escHtml(clickPayText)}`;
+
+      const keyboard = Markup.inlineKeyboard([
+        [Markup.button.url(`💎 ${lang === "uk" ? "Оплатити" : lang === "ru" ? "Оплатить" : "Pay"} $${amount}`, payUrl)],
+        [cb(t(lang, "buttons.back"), `bot_pay_tier_${tier}`, "danger", E.back)]
+      ]);
+
+      try {
+        await ctx.editMessageText(cryptoText, { parse_mode: "HTML", ...keyboard });
+      } catch {
+        await ctx.reply(cryptoText, { parse_mode: "HTML", ...keyboard });
+      }
+    } catch (err) {
+      console.error("Bot Crypto Pay error:", err);
+      await ctx.reply("❌ Error creating payment");
+    }
+  });
 
   bot.action(/^bot_pay_promo_(PRO|ENTERPRISE|GROUPS)$/, async (ctx) => {
     const tier = ctx.match[1];
@@ -5283,9 +5372,9 @@ ${pe("bulb")} ${escHtml(lang === "uk" ? "Поділись посиланням �
       `├ 👑 ENTERPRISE: ${lang === "uk" ? "безлім" : lang === "ru" ? "безлим" : "unlimited"}\n` +
       `└ 👥 GROUPS: ${lang === "uk" ? "безлім" : lang === "ru" ? "безлим" : "unlimited"}\n\n` +
       `💳 *${lang === "uk" ? "Ціни" : lang === "ru" ? "Цены" : "Prices"}*\n` +
-      `├ PRO: ${monthlyPlanUsd("PRO")}/m (410 UAH)\n` +
-      `├ ENTERPRISE: ${monthlyPlanUsd("ENTERPRISE")}/m (1435 UAH)\n` +
-      `└ GROUPS: ${monthlyPlanUsd("GROUPS")}/m (2255 UAH)\n\n` +
+      `├ PRO: ${monthlyPlanUsd("PRO")} USD/mo\n` +
+      `├ ENTERPRISE: ${monthlyPlanUsd("ENTERPRISE")} USD/mo\n` +
+      `└ GROUPS: ${monthlyPlanUsd("GROUPS")} USD/mo\n\n` +
       `👥 *${lang === "uk" ? "Розподіл тарифів" : lang === "ru" ? "Распределение тарифов" : "Tier Distribution"}*\n` +
       `├ FREE: ${stats.totalUsers - proUsers - enterpriseUsers - groupsUsers}\n` +
       `├ PRO: ${proUsers}\n` +
